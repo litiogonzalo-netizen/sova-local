@@ -1,11 +1,13 @@
 import { Feather } from "@expo/vector-icons";
-import React from "react";
-import { ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import React, { useEffect, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
 import { useAgentsSettings } from "@/context/AgentsSettingsContext";
 import { AGENTS, MAX_ACTIVE_AGENTS, MIN_ACTIVE_AGENTS, PINNED_AGENT, type AgentId } from "@/lib/agents";
+import { ModelsPanel } from "@/components/ModelsPanel";
 
 const ORDER: AgentId[] = ["planner", "executor-a", "executor-b", "executor-c", "verifier"];
 
@@ -18,16 +20,67 @@ const ICONS: Record<AgentId, keyof typeof Feather.glyphMap> = {
   solo: "user",
 };
 
+type Tab = "agentes" | "modelos";
+
 export default function MultiAgentesScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ tab?: string }>();
   const { multiAgentEnabled, activeAgentIds, toggleMultiAgent, toggleAgent } = useAgentsSettings();
+  const [tab, setTab] = useState<Tab>(params.tab === "modelos" ? "modelos" : "agentes");
+
+  useEffect(() => {
+    if (params.tab === "modelos") setTab("modelos");
+  }, [params.tab]);
 
   return (
     <ScrollView
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
     >
+      <View style={[styles.tabBar, { backgroundColor: colors.muted, borderColor: colors.border }]}>
+        <Pressable
+          onPress={() => setTab("agentes")}
+          style={[styles.tabButton, tab === "agentes" && { backgroundColor: colors.card }]}
+        >
+          <Feather
+            name="users"
+            size={14}
+            color={tab === "agentes" ? colors.primary : colors.mutedForeground}
+          />
+          <Text
+            style={[
+              styles.tabText,
+              { color: tab === "agentes" ? colors.foreground : colors.mutedForeground },
+            ]}
+          >
+            Agentes
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => setTab("modelos")}
+          style={[styles.tabButton, tab === "modelos" && { backgroundColor: colors.card }]}
+        >
+          <Feather
+            name="cpu"
+            size={14}
+            color={tab === "modelos" ? colors.primary : colors.mutedForeground}
+          />
+          <Text
+            style={[
+              styles.tabText,
+              { color: tab === "modelos" ? colors.foreground : colors.mutedForeground },
+            ]}
+          >
+            Modelos
+          </Text>
+        </Pressable>
+      </View>
+
+      {tab === "modelos" ? (
+        <ModelsPanel />
+      ) : (
+        <>
       <View style={[styles.powerCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.powerTextWrap}>
           <Text style={[styles.powerTitle, { color: colors.foreground }]}>Modo multiagentes</Text>
@@ -86,19 +139,39 @@ export default function MultiAgentesScreen() {
       <View style={[styles.note, { backgroundColor: colors.accent, marginTop: 10 }]}>
         <Feather name="cpu" size={14} color={colors.primary} />
         <Text style={[styles.noteText, { color: colors.foreground }]}>
-          Estos roles corren sobre un mismo motor de razonamiento local (ver
-          Ajustes → Automatización avanzada). No son modelos de IA distintos
-          instalados hoy — para que cada agente use un modelo local real
-          (Qwen, Dolphin, Mistral) descargado en Ajustes → Modelos, hace
-          falta el motor de inferencia nativo descrito en "native-scaffold".
+          Estos roles corren sobre un mismo motor de razonamiento local. No
+          son modelos de IA distintos instalados hoy — para que cada agente
+          use un modelo local real (Qwen, Dolphin, Mistral), descárgalo en la
+          pestaña "Modelos" de arriba; hace falta el motor de inferencia
+          nativo descrito en "native-scaffold" para que razonen con él.
         </Text>
       </View>
+        </>
+      )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingTop: 24 },
+  tabBar: {
+    flexDirection: "row",
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 4,
+    gap: 4,
+    marginBottom: 18,
+  },
+  tabButton: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderRadius: 11,
+    paddingVertical: 8,
+  },
+  tabText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
   powerCard: {
     flexDirection: "row",
     alignItems: "center",

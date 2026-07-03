@@ -25,6 +25,9 @@ App móvil Android (Expo) que actúa como un asistente que recibe instrucciones 
 ## Where things live
 
 - `artifacts/mobile/lib/localBrain.ts` — local, offline, rule-based instruction planner (isolated behind `planTask()` so it can later be swapped for a real local LLM)
+- `artifacts/mobile/lib/modelCatalog.ts`, `lib/modelDownloader.ts`, `context/ModelsContext.tsx` — catalog of downloadable local GGUF models (free + uncensored), real Hugging Face download/progress/delete logic, and persisted install/active-model state
+- `artifacts/mobile/components/ModelsPanel.tsx` — shared install/activate/delete UI for all models, embedded both in the standalone `/models` route and the "Modelos" tab inside `app/multiagentes.tsx`
+- `artifacts/mobile/components/ModelPickerSheet.tsx` — bottom sheet opened from the composer's brain-icon button (solo/non-multiagent mode only) to pick which installed local model handles the next instruction
 - `artifacts/mobile/lib/agents.ts` — multi-agent orchestration (Planificador / Ejecutor A / Ejecutor B / Verificador) that splits each plan across roles and runs background-safe steps concurrently
 - `artifacts/mobile/lib/actions.ts` — real device action executors (Linking, expo-sms, expo-calendar, expo-notifications, expo-contacts)
 - `artifacts/mobile/lib/permissions.ts` — requests all needed Android permissions automatically on first app launch
