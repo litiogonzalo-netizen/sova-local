@@ -5,6 +5,7 @@ import { FlatList, Pressable, StyleSheet, Switch, Text, View } from "react-nativ
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AgentStatusBar } from "@/components/AgentStatusBar";
 import { ChatBubble } from "@/components/ChatBubble";
 import { Composer } from "@/components/Composer";
 import { TypingIndicator } from "@/components/TypingIndicator";
@@ -103,6 +104,7 @@ export default function ChatScreen() {
         />
       )}
 
+      <AgentStatusBar />
       <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={0}>
         <View
           style={[

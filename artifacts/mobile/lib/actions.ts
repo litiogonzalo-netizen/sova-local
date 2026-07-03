@@ -13,6 +13,8 @@ import * as SMS from "expo-sms";
 
 import { APPS_CATALOG } from "./appsCatalog";
 import { findContactNumber } from "./contacts";
+import { setAgentState } from "./agentState";
+import { requestUserConfirmation } from "./confirmBridge";
 import type { PlannedAction } from "./localBrain";
 import * as NativeAutomation from "../modules/automation-accessibility";
 import { flashSettingsToast, flashToast } from "./toastBridge";
@@ -190,6 +192,33 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
+ * Words that mean "this tap/write could spend money or move funds". Sova
+ * Local must never let the automation loop press these without an explicit
+ * human confirmation first — see ConfirmModal.
+ */
+const SENSITIVE_PATTERN =
+  /\b(pagar|pago|comprar|compra|confirmar compra|confirmar pago|transferir|transferencia|enviar dinero|donar|donaci[oó]n|suscrib|checkout|buy now|pay|purchase|transfer money)\b/i;
+
+function isSensitiveText(text: string): boolean {
+  return SENSITIVE_PATTERN.test(text);
+}
+
+/**
+ * Real blocking safety gate: shows the ConfirmModal and only lets the
+ * automation loop proceed with a sensitive tap/write if the user explicitly
+ * taps "Confirmar". Returns false (and leaves the action un-executed) on
+ * cancel or timeout.
+ */
+async function confirmSensitiveStep(label: string): Promise<boolean> {
+  setAgentState("PAUSED_SAFETY", label);
+  const confirmed = await requestUserConfirmation({
+    title: "Acción sensible detectada",
+    message: `Sova Local está a punto de: "${label}". Esto puede implicar un pago o movimiento de dinero. ¿Confirmas que quieres continuar?`,
+  });
+  return confirmed;
+}
+
+/**
  * Real, perception-based, cross-app automation: opens the target app, then
  * repeatedly reads the actual on-screen accessibility tree and acts on it
  * (tap a matching "like"/action element, then scroll for more content).
@@ -224,11 +253,21 @@ async function runVisualAutomation(appId: string, instruction: string): Promise<
     };
   }
 
+  if (isSensitiveText(instruction)) {
+    const confirmed = await confirmSensitiveStep(instruction);
+    if (!confirmed) {
+      setAgentState("IDLE");
+      return { ok: false, message: "Acción cancelada por seguridad: el usuario no confirmó el pago/transferencia" };
+    }
+  }
+
+  setAgentState("OPENING_APP", app.label);
   const launched = NativeAutomation.launchApp(app.androidPackage);
   if (!launched) {
+    setAgentState("ERROR", `No se pudo abrir ${app.label}`);
     return { ok: false, message: `No se pudo abrir ${app.label} para automatizar` };
   }
-  await sleep(1500);
+  await NativeAutomation.waitForScreenStable(2500);
 
   const topicKeywords = extractTopicKeywords(instruction);
   const wantsLike = /\b(dale like|da like|like a|dar like)\b/.test(instruction.toLowerCase());
@@ -236,6 +275,17 @@ async function runVisualAutomation(appId: string, instruction: string): Promise<
   let actionsPerformed = 0;
 
   for (let step = 0; step < MAX_AUTOMATION_STEPS; step++) {
+    // Emergency stop: if a real human just touched the screen, hand control
+    // back to them immediately instead of fighting over the phone.
+    if (NativeAutomation.isPausedByUserTouch()) {
+      setAgentState("PAUSED_USER_TOUCH");
+      return {
+        ok: false,
+        message: "Automatización pausada: detecté que tocaste la pantalla manualmente",
+      };
+    }
+
+    setAgentState("SCANNING_SCREEN", app.label);
     const nodes = NativeAutomation.getScreenSnapshot();
     if (nodes.length === 0) break;
 
@@ -254,17 +304,25 @@ async function runVisualAutomation(appId: string, instruction: string): Promise<
             return n.clickable && (desc.includes("like") || desc.includes("me gusta") || desc.includes("corazon"));
           });
           if (likeNode) {
+            if (isSensitiveText(`${likeNode.text} ${likeNode.desc}`)) {
+              const confirmed = await confirmSensitiveStep(`tocar "${likeNode.text || likeNode.desc}"`);
+              if (!confirmed) continue;
+            }
+            setAgentState("PERFORMING_CLICK", likeNode.text || likeNode.desc || "elemento");
             NativeAutomation.performCommand({ type: "CLICK_XY", x: likeNode.x, y: likeNode.y });
             actionsPerformed++;
-            await sleep(STEP_DELAY_MS);
+            await NativeAutomation.waitForScreenStable(1500);
           }
         }
       }
     }
 
+    setAgentState("WAITING_SCREEN", app.label);
     NativeAutomation.performCommand({ type: "SCROLL", direction: "DOWN" });
     await sleep(STEP_DELAY_MS);
   }
+
+  setAgentState("COMPLETED", app.label);
 
   if (topicKeywords.length === 0) {
     return {

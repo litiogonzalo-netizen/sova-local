@@ -13,6 +13,8 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { AccessibilityGate } from "@/components/AccessibilityGate";
+import { ConfirmModal } from "@/components/ConfirmModal";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AgentProvider } from "@/context/AgentContext";
 import { AgentsSettingsProvider } from "@/context/AgentsSettingsContext";
@@ -74,7 +76,10 @@ export default function RootLayout() {
                 <AgentsSettingsProvider>
                   <ModelsProvider>
                     <AgentProvider>
-                      <RootLayoutNav />
+                      <AccessibilityGate>
+                        <RootLayoutNav />
+                        <ConfirmModal />
+                      </AccessibilityGate>
                     </AgentProvider>
                   </ModelsProvider>
                 </AgentsSettingsProvider>

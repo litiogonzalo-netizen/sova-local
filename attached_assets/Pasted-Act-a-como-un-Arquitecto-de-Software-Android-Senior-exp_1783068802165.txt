@@ -1,0 +1,64 @@
+Actúa como un Arquitecto de Software Android Senior experto en On-Device AI (IA local en el dispositivo) y Framework de Accesibilidad. Actualmente tengo el diseño visual y los paneles de mi aplicación listos, pero la app se comporta como un chat pasivo. Necesito que transformes radicalmente el proyecto implementando un motor de IA 100% local, privado, ilimitado, que utilice modelos no americanos y que sea capaz de ejecutar acciones físicas y visuales reales sobre la pantalla emulando a un usuario humano. 
+
+Implementa de forma estricta los siguientes requerimientos divididos en 5 módulos esenciales:
+
+MÓDULO 1: ARQUITECTURA DE IA LOCAL (ON-DEVICE) Y MOTORES NO AMERICANOS
+1. Integrar las librerías nativas de 'Llama.cpp' (vía JNI/Bindings de Kotlin) o 'ExecuTorch' como el motor de inferencia principal dentro del backend de la aplicación.
+2. Configurar el motor de inferencia para que use aceleración por hardware (NPU/GPU móvil) a través de la API de Redes Neuronales de Android (NNAPI) o delegados de GPU.
+3. El motor de IA debe ser 100% autónomo y funcionar sin conexión a internet (Modo Offline), sin realizar llamadas a APIs externas de OpenAI, Anthropic o Google.
+4. Diseñar el sistema para soportar de forma nativa modelos no americanos en formato cuantizado GGUF (4 bits o 8 bits) optimizados para móviles.
+5. El modelo principal por defecto para el procesamiento de texto y planeación lógica debe ser Qwen2.5-3B-Instruct (Alibaba, China).
+6. El modelo secundario para el análisis de interfaces complejas debe ser MiniCPM-V (OpenBMB, China) o Qwen2.5-VL (Alibaba, China), aprovechando sus capacidades de Vision-Language.
+7. Implementar un pipeline de entrada que reciba la petición del usuario y la procese localmente en la memoria RAM asignada al proceso de la app.
+8. Configurar parámetros de inferencia estrictos en el motor local: temperature = 0.1 y top_p = 0.9 para garantizar respuestas deterministas y evitar alucinaciones.
+9. Crear un buffer de memoria aislado para el contexto del modelo, limitándolo a un máximo de 2048 tokens para prevenir el desbordamiento de RAM (OOM Killer) en Android.
+10. Asegurar que las respuestas del modelo local sean analizadas en tiempo real (Streaming de tokens) para reducir la latencia percibida por el usuario.
+
+MÓDULO 2: PANEL DE AJUSTES E INSTALADOR INTERNO DE MODELOS
+11. Conectar las vistas existentes de mi panel de Ajustes a un Gestor de Modelos Local ('LocalModelManager') programado en el backend.
+12. El panel de ajustes debe listar los modelos no americanos disponibles listos para instalar con su tamaño en disco y uso estimado de RAM.
+13. Implementar un sistema de descargas real utilizando 'DownloadManager' de Android para bajar los archivos de los modelos desde un repositorio de almacenamiento binario propio.
+14. Las descargas deben realizarse directamente en el almacenamiento interno privado de la aplicación ('context.filesDir'), ocultando los archivos al sistema de archivos general para evitar corrupciones.
+15. Implementar un validador de integridad de archivos que calcule el Hash SHA-256 del modelo descargado antes de marcarlo como "Instalado".
+16. Programar la función de "Activar": Al tocarla, la app debe liberar de la memoria RAM cualquier modelo previo y cargar en memoria el nuevo archivo '.gguf' seleccionado.
+17. Programar la función de "Borrar": Debe eliminar físicamente el archivo del almacenamiento del teléfono ('file.delete()') y actualizar la UI al estado "Disponible para descargar".
+18. El usuario debe poder gestionar, instalar, borrar o activar cualquier modelo en cualquier momento en caliente, sin necesidad de salir de la app ni usar instaladores externos (como Termux, ADB o APKs secundarias).
+19. Implementar un listener que detecte si la descarga se interrumpe (pérdida de Wi-Fi) y permita pausar y reanudar la instalación de forma transparente.
+20. Añadir una validación de almacenamiento disponible que verifique si el teléfono tiene suficiente espacio libre antes de iniciar la descarga de un modelo de 1.5GB o más.
+
+MÓDULO 3: PROMPT DEL SISTEMA RÍGIDO Y SALIDA ESTRUCTURADA
+21. Diseñar un 'System Prompt' interno e inmutable que se inyecte al modelo local en cada interacción.
+22. El Prompt del sistema debe prohibir estrictamente al modelo responder con saludos, textos amigables, explicaciones o código Markdown.
+23. Forzar al modelo local a actuar única y exclusivamente como un "Compilador de Lenguaje Natural a Acciones de Android".
+24. Exigir que la salida del modelo sea un objeto JSON puro, perfectamente formateado y válido.
+25. El esquema JSON generado localmente debe incluir obligatoriamente las llaves: "action" (CLICK, SWIPE, OPEN_APP, WRITE, INVESTIGATE), "target_text", "coordinates_xy" y "package_name".
+26. Si el modelo detecta que la tarea requiere varios pasos, debe devolver una lista JSON indexada de acciones consecutivas.
+27. Implementar un parser JSON robusto en Kotlin que reciba el string del modelo local y lo transforme en objetos de datos fuertemente tipados.
+28. Si el parser detecta un error de sintaxis JSON provocado por el modelo local, debe re-inyectar un prompt de corrección rápida al modelo de forma silenciosa.
+
+MÓDULO 4: CONTROL DE PANTALLA VISUAL MEDIANTE EL FRAMEWORK DE ACCESIBILIDAD
+29. Configurar el archivo 'res/xml/accessibility_service_config.xml' con permisos avanzados: 'canRetrieveWindowContent="true"' y 'canPerformGestures="true"'.
+30. Registrar el servicio en el 'AndroidManifest.xml' protegido con el permiso 'android.permission.BIND_ACCESSIBILITY_SERVICE' e hilo prioritario del sistema.
+31. La clase principal debe extender de 'AccessibilityService' y escuchar activamente los eventos de cambio de ventana ('typeAllMask').
+32. Implementar una función que reciba el 'package_name' del JSON y utilice 'packageManager.getLaunchIntentForPackage()' para abrir cualquier aplicación externa en primer plano.
+33. Desarrollar el método de Interacción Humana Visual por Texto: Debe escanear el árbol de nodos activos ('rootInActiveWindow'), localizar los elementos que coincidan con "target_text" y ejecutar 'ACTION_CLICK' de forma visible en la pantalla.
+34. El proceso debe ser 100% interactivo y visual en la pantalla actual; queda prohibido ejecutar comandos silenciosos en segundo plano o usar comandos 'su' / root. El usuario debe ver los toques en tiempo real.
+35. Desarrollar el método de Interacción Humana por Coordenadas utilizando la API 'dispatchGesture'.
+36. El método 'dispatchGesture' debe tomar un punto geométrico (X, Y) provisto por el modelo e imitar la presión de un dedo usando un 'GestureDescription.StrokeDescription' con una duración realista de 100ms a 150ms.
+37. Implementar la acción 'SWIPE' mediante trayectorias en 'dispatchGesture', permitiendo al agente simular deslizamientos hacia arriba, abajo, izquierda o derecha para navegar por feeds o menús largos.
+38. Implementar la acción 'WRITE': Localizar los nodos de tipo 'EditText' enfocados, inyectar el texto mediante 'AccessibilityNodeInfo.ACTION_SET_TEXT' y simular el toque en el botón "Enviar" de la app externa.
+39. Crear un sistema de esperas dinámicas (Poller/Retries) que verifique si la pantalla externa ya cargó antes de realizar el siguiente clic, evitando que el agente presione botones inexistentes.
+40. Diseñar un mecanismo de detención de emergencia: Si el usuario toca la pantalla manualmente mientras el agente está operando, el servicio de accesibilidad debe pausar temporalmente sus clics automáticos para respetar la prioridad humana.
+
+MÓDULO 5: INVESTIGACIÓN, LOGICA COMPLEJA Y CONTROL DE FLUJO
+41. Programar la acción 'INVESTIGATE': El modelo local debe ser capaz de encadenar lecturas de pantalla. Debe leer los textos visibles ('AccessibilityNodeInfo.text'), procesarlos en su contexto y decidir cuál es el siguiente paso lógico.
+42. Si el usuario pide "Busca el precio del artículo X", el agente debe abrir la app de compras, escribir el nombre del artículo, hacer clic en buscar, leer el texto del primer resultado y regresar esa información en una notificación visual en la app principal.
+43. Implementar un manejador de estados internos ('AgentStateMachine') que rastree en qué paso del plan global se encuentra el agente (EJ: IDLE, OPENING_APP, SCANNING_SCREEN, PERFORMING_CLICK, COMPLETED).
+44. Crear un puente de comunicación bidireccional (EventBus o LiveData compartido) entre la interfaz visual de mis paneles existentes y el 'AccessibilityService' de fondo.
+45. La interfaz principal debe mostrar en tiempo real qué acción está ejecutando el modelo local (Ej: "Pensando...", "Abriendo Uber...", "Presionando Confirmar...").
+46. Implementar una capa de seguridad crítica: Antes de procesar un JSON que involucre la palabra "pagar", "comprar" o "transferir", el agente debe detenerse, emitir una alerta sonora/vibración y forzar al usuario a confirmar la acción manualmente presionando un botón físico.
+47. Desarrollar una rutina en 'MainActivity' que compruebe si el permiso de Accesibilidad está activo en el sistema Android al iniciar la app.
+48. Si el permiso no está activo, bloquear la UI principal con un diálogo explicativo de alto impacto visual que detalle los beneficios de la automatización local.
+49. Incluir un botón de acción en dicho diálogo que invoque un Intent explícito hacia 'Settings.ACTION_ACCESSIBILITY_SETTINGS' para llevar al usuario directamente al interruptor correcto.
+50. Optimizar el ciclo de vida del servicio: Cuando el agente termine la tarea compleja por completo, debe devolver el foco a nuestra aplicación y poner el modelo local en estado de reposo (low-power state) para salvar batería.
+51. Asegurar que todo el código generado sea modular, esté escrito en Kotlin limpio, documentado, y diseñado para inyectarse directamente como la lógica operativa detrás de las pantallas y paneles visuales que ya tengo listos.

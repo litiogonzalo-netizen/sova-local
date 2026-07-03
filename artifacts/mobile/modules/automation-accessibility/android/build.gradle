@@ -1,0 +1,45 @@
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+
+def expoModulesCorePlugin = new File(project(":expo-modules-core").projectDir.absolutePath, "ExpoModulesCorePlugin.gradle")
+apply from: expoModulesCorePlugin
+applyKotlinExpoModulesCorePlugin()
+useCoreDependencies()
+useExpoPublishing()
+
+group = 'com.sovalocal.automation'
+version = '1.0.0'
+
+android {
+  namespace "com.sovalocal.automation"
+
+  defaultConfig {
+    minSdkVersion getDefaultConfig().minSdkVersion
+    targetSdkVersion getDefaultConfig().targetSdkVersion
+    compileSdk getDefaultConfig().compileSdkVersion
+
+    // Real CMake wiring for LlamaBridge.kt's JNI target
+    // (src/main/cpp/CMakeLists.txt). It's safe to leave this enabled even
+    // before the llama.cpp submodule is vendored — CMakeLists.txt detects
+    // the missing submodule and returns early instead of failing the build.
+    externalNativeBuild {
+      cmake {
+        arguments "-DANDROID_STL=c++_shared"
+      }
+    }
+  }
+
+  externalNativeBuild {
+    cmake {
+      path "src/main/cpp/CMakeLists.txt"
+      version "3.22.1"
+    }
+  }
+
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+}

@@ -9,9 +9,11 @@ dist/
 web-build/
 expo-env.d.ts
 
-# Native
-ios/
-android/
+# Native (only the root-level generated project from `expo prebuild`,
+# NOT modules/*/android — that holds real, hand-written native module
+# source (Kotlin/C++) that must stay tracked in git).
+/ios/
+/android/
 *.orig.*
 *.jks
 *.p8

@@ -1,3 +1,4 @@
 - [Expo native automation limits](expo-native-automation-limits.md) — Replit's Expo tooling can't build/run native AccessibilityService or on-device llama.cpp LLMs; only Expo Go APIs work.
 - [Mobile workflow naming](expo-workflow-naming.md) — mobile artifact workflow name for restart_workflow isn't the artifact slug; use listWorkflows() to confirm.
 - [expo-file-system v19 API split](expo-file-system-v19.md) — old FileSystem API (documentDirectory, createDownloadResumable) moved to `expo-file-system/legacy` subpath import.
+- [Expo native module gitignore trap](expo-native-module-gitignore.md) — unscoped `android/`/`ios/` in .gitignore silently drops real native module source under `modules/*/android/` from git; scope with a leading slash.

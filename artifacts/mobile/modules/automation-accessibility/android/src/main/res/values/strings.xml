@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="accessibility_service_description">Permite a Sova Local leer lo que hay en pantalla (texto, botones, campos) y tocar, escribir o deslizar por ti para ejecutar tus instrucciones automáticamente en cualquier app.</string>
+</resources>

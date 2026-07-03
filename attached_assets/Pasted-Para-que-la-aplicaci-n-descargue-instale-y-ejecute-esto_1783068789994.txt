@@ -1,0 +1,135 @@
+Para que la aplicación descargue, instale y ejecute estos modelos de forma 100% autónoma y local desde un botón en la interfaz, el sistema debe operar bajo una arquitectura de **Inferencia en el Dispositivo (On-Device Inference)**.
+A continuación, se detalla el plano técnico y el flujo de instrucciones precisas para la lógica de tu aplicación:
+## 1. URLs de Descarga Directa (Repositorios Hugging Face)
+Para evitar redirecciones web, tu aplicación debe realizar peticiones HTTP GET directas a los endpoints de descarga de los archivos cuantizados (formato GGUF, ideal para celulares).
+ * **Qwen2.5-1.5B-Instruct-GGUF:**
+   https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf
+ * **Qwen2.5-7B-Instruct-GGUF:**
+   https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/main/qwen2.5-7b-instruct-q4_k_m.gguf
+ * **Mistral-7B-Instruct-v0.3-GGUF:**
+   https://huggingface.co/MaziyarPanahi/Mistral-7B-Instruct-v0.3-GGUF/resolve/main/Mistral-7B-Instruct-v0.3.Q4_K_M.gguf
+ * **DeepSeek-R1-Distill-Qwen-1.5B-GGUF:**
+   https://huggingface.co/unsloth/DeepSeek-R1-Distill-Qwen-1.5B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf
+ * **DeepSeek-R1-Distill-Qwen-7B-GGUF:**
+   https://huggingface.co/unsloth/DeepSeek-R1-Distill-Qwen-7B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf
+ * **Yi-1.5-6B-Chat-GGUF:**
+   https://huggingface.co/MaziyarPanahi/Yi-1.5-6B-Chat-GGUF/resolve/main/Yi-1.5-6B-Chat-Q4_K_M.gguf
+ * **Baichuan2-7B-Chat-GGUF:**
+   https://huggingface.co/TheBloke/Baichuan2-7B-Chat-GGUF/resolve/main/baichuan2-7b-chat.Q4_K_M.gguf
+ * **ChatGLM3-6B-GGUF:**
+   https://huggingface.co/TheBloke/chatglm3-6b-GGUF/resolve/main/chatglm3-6b.Q4_K_M.gguf
+ * **InternLM2-Chat-7B-GGUF:**
+   https://huggingface.co/TheBloke/InternLM2-Chat-7B-GGUF/resolve/main/internlm2-chat-7b.Q4_K_M.gguf
+ * **SOLAR-10.7B-Instruct-v1.0-GGUF:**
+   https://huggingface.co/TheBloke/SOLAR-10.7B-Instruct-v1.0-GGUF/resolve/main/solar-10.7b-instruct-v1.0.Q4_K_M.gguf
+> *Nota técnica:* Se seleccionaron las versiones **Q4_K_M** (cuantización de 4 bits). Reducen el peso del modelo a un rango de entre 1.5 GB y 4.5 GB, permitiendo que corran en la memoria RAM de un celular sin colapsar el sistema.
+> 
+## 2. Flujo Lógico del Botón "Instalar" (Backend de la App)
+Cuando el usuario presiona "Descargar/Instalar" en los ajustes de la cuenta, la app debe ejecutar de forma secuencial estos 4 pasos:
+### Paso A: Verificación de Hardware y Almacenamiento
+ 1. La app consulta el espacio disponible usando StatFs en el directorio de almacenamiento interno. Si el espacio es menor al tamaño del archivo GGUF + 1 GB de margen, detiene el proceso y lanza una excepción.
+ 2. Comprueba la memoria RAM libre del dispositivo para advertir si los modelos de 7B o superiores causarán un cierre forzado (*Out of Memory*).
+### Paso B: Descarga Asíncrona (Directa al Almacenamiento Oculto)
+ 1. Inicia un hilo de fondo (Background Thread) para no congelar la interfaz.
+ 2. Abre un canal de flujo de datos (InputStream) apuntando a la URL directa del modelo.
+ 3. Escribe los bytes directamente en el almacenamiento interno privado de la aplicación:
+   context.getFilesDir() + "/models/" (Esto evita que el usuario lo borre de la galería o descargas públicas).
+ 4. Actualiza un indicador de progreso de 0% a 100% en la interfaz calculando los bytes recibidos contra el Content-Length de la cabecera HTTP.
+### Paso C: Integración con el Motor de Inferencia (llama.cpp o ONNX Runtime)
+Para que un archivo GGUF funcione dentro de Android sin APIs externas, necesitas compilar librerías nativas en C++ dentro de tu proyecto a través de **NDK (Native Development Kit)**.
+ 1. Tu interfaz de Android (Java/Kotlin) se comunicará mediante **JNI (Java Native Interface)** con el binario cargado de llama.cpp.
+ 2. Una vez descargado el archivo, la app guarda la ruta absoluta del archivo .gguf (ejemplo: /data/user/0/com.tuapp/files/models/qwen.gguf).
+### Paso D: Inicialización del Modelo
+ 1. Al seleccionar el modelo activo, la app ejecuta la función nativa que levanta el modelo en la memoria del teléfono (llama_load_model_from_file).
+ 2. Configura los parámetros de ejecución: asigna los hilos de CPU disponibles (Threads) y activa el soporte para la GPU del procesador (mediante OpenCL o Vulkan) para acelerar la velocidad de respuesta del modelo.
+## 3. Instrucción del Sistema (System Prompt) para la Automatización
+Una vez que el modelo está instalado y activo en el teléfono, necesita recibir un mapa de instrucciones fijas y ocultas cada vez que analice la pantalla. Este es el prompt exacto que procesará el modelo local:
+```text
+[CONTEXTO DEL SISTEMA]
+Eres el núcleo de ejecución de un Agente Autónomo de Accesibilidad en Android. Tu objetivo es actuar exactamente como un usuario humano en la interfaz, procesando datos visuales y de texto locales para realizar tareas repetitivas, atención al cliente o navegación. Operas de forma local y privada.
+
+[CAPACIDADES OPERATIVAS]
+1. Recibirás un volcado de texto de la pantalla actual en formato jerárquico (Nodos de Accesibilidad: texto, ID de componente, coordenadas [X, Y] y si es interactivo 'clickable=true').
+2. Recibirás la instrucción final del usuario (ej. "Abre la aplicación de mensajería y responde al último cliente").
+
+[REGLAS DE SALIDA STRICTAS]
+No debes responder con lenguaje conversacional ni explicaciones al sistema. Tu salida debe ser única y exclusivamente un comando estructurado para que el servicio de accesibilidad de la aplicación lo ejecute. 
+
+Formatos de comando permitidos que debes generar:
+- CLICK:[X,Y] -> Para tocar un elemento específico en pantalla.
+- TEXT:[coordenadas_o_id_campo]="Texto a escribir" -> Para rellenar campos de texto.
+- SCROLL:[UP/DOWN/LEFT/RIGHT] -> Para desplazarte por listas o feeds.
+- WAIT:[milisegundos] -> Si una pantalla está cargando.
+- HOME -> Si necesitas volver a la pantalla principal.
+- TASK_FINISHED -> Solo cuando la meta del usuario se haya cumplido por completo.
+
+[LÓGICA DE PENSAMIENTO DE PASO A PASO]
+Paso 1: Analiza el estado actual de la pantalla enviado por los nodos.
+Paso 2: Compara el estado actual con la meta asignada por el usuario.
+Paso 3: Determina la siguiente acción humana lógica.
+Paso 4: Genera un solo comando por turno. Espera a que la aplicación lo ejecute y te devuelva el nuevo estado de la pantalla para decidir el siguiente paso.
+
+```Este es el plano técnico, las instrucciones y los endpoints de descarga directa para integrar los modelos sin censura en tu aplicación, incluyendo la instrucción para agregar el panel específico.
+## 1. URLs de Descarga Directa
+Para descargar los archivos cuantizados GGUF, tu backend realizará peticiones GET a las siguientes rutas:
+ * **Dolphin-2.9.3-Mistral-7B-32k-GGUF:**
+   [https://huggingface.co/macadeliccc/dolphin-2.9.3-mistral-7B-32K-GGUF/resolve/main/dolphin-2.9.3-mistral-7b-32k-Q4_K_M.gguf](https://huggingface.co/macadeliccc/dolphin-2.9.3-mistral-7B-32K-GGUF/resolve/main/dolphin-2.9.3-mistral-7b-32k-Q4_K_M.gguf)
+ * **Nous-Hermes-2-Mistral-7B-DPO-GGUF:**
+   [https://huggingface.co/NousResearch/Nous-Hermes-2-Mistral-7B-DPO-GGUF/resolve/main/Nous-Hermes-2-Mistral-7B-DPO.Q4_K_M.gguf](https://huggingface.co/NousResearch/Nous-Hermes-2-Mistral-7B-DPO-GGUF/resolve/main/Nous-Hermes-2-Mistral-7B-DPO.Q4_K_M.gguf)
+ * **Mistral-7B-Instruct-v0.2-Uncensored (variante comunitaria):**
+   [https://huggingface.co/TheBloke/Mistral-7B-Instruct-v0.2-Uncensored-GGUF/resolve/main/mistral-7b-instruct-v0.2-uncensored.Q4_K_M.gguf](https://huggingface.co/TheBloke/Mistral-7B-Instruct-v0.2-Uncensored-GGUF/resolve/main/mistral-7b-instruct-v0.2-uncensored.Q4_K_M.gguf)
+## 2. Instrucciones Técnicas y Flujo de Integración
+Cuando el usuario oprima el botón de instalación en la interfaz, el sistema deberá procesar los siguientes pasos de manera estricta y secuencial:
+### Fase 1: Enrolamiento en la Interfaz
+ 1. La aplicación registrará de manera interna un módulo categórico bajo la identificación: Agrégalo al panel de ajustes modelos sin censura.
+ 2. Las tres opciones anteriores se desplegarán como botones de acción independientes dentro del submenú de selección de IA de tu aplicación móvil.
+### Fase 2: Descarga y Almacenamiento Local
+ 1. Dispara un hilo asíncrono para iniciar la petición HTTP GET apuntando a la URL del modelo seleccionado.
+ 2. Escribe el búfer de datos entrantes en el almacenamiento privado de la aplicación:
+   context.getFilesDir() + "/uncensored_models/".
+ 3. Muestra una barra de progreso que compare continuamente la longitud actual del archivo descargado con el valor de la cabecera Content-Length.
+### Fase 3: Activación e Inferencia
+ 1. Al completarse la descarga, el gestor de NDI (llama.cpp) tomará la ruta absoluta del archivo .gguf recién guardado.
+ 2. Se cargará el modelo en la memoria RAM asignada utilizando la función llama_load_model_from_file(...), garantizando que la ejecución se mantenga activa solo dentro del espacio privado de la aplicación sin permisos hacia el sistema de archivos general.Este es el plano técnico, las instrucciones y los endpoints de descarga directa para integrar los modelos sin censura en tu aplicación, incluyendo la instrucción para agregar el panel específico.
+## 1. URLs de Descarga Directa
+Para descargar los archivos cuantizados GGUF, tu backend realizará peticiones GET a las siguientes rutas:
+ * **Dolphin-2.9.3-Mistral-7B-32k-GGUF:**
+   [https://huggingface.co/macadeliccc/dolphin-2.9.3-mistral-7B-32K-GGUF/resolve/main/dolphin-2.9.3-mistral-7b-32k-Q4_K_M.gguf](https://huggingface.co/macadeliccc/dolphin-2.9.3-mistral-7B-32K-GGUF/resolve/main/dolphin-2.9.3-mistral-7b-32k-Q4_K_M.gguf)
+ * **Nous-Hermes-2-Mistral-7B-DPO-GGUF:**
+   [https://huggingface.co/NousResearch/Nous-Hermes-2-Mistral-7B-DPO-GGUF/resolve/main/Nous-Hermes-2-Mistral-7B-DPO.Q4_K_M.gguf](https://huggingface.co/NousResearch/Nous-Hermes-2-Mistral-7B-DPO-GGUF/resolve/main/Nous-Hermes-2-Mistral-7B-DPO.Q4_K_M.gguf)
+ * **Mistral-7B-Instruct-v0.2-Uncensored (variante comunitaria):**
+   [https://huggingface.co/TheBloke/Mistral-7B-Instruct-v0.2-Uncensored-GGUF/resolve/main/mistral-7b-instruct-v0.2-uncensored.Q4_K_M.gguf](https://huggingface.co/TheBloke/Mistral-7B-Instruct-v0.2-Uncensored-GGUF/resolve/main/mistral-7b-instruct-v0.2-uncensored.Q4_K_M.gguf)
+## 2. Instrucciones Técnicas y Flujo de Integración
+Cuando el usuario oprima el botón de instalación en la interfaz, el sistema deberá procesar los siguientes pasos de manera estricta y secuencial:
+### Fase 1: Enrolamiento en la Interfaz
+ 1. La aplicación registrará de manera interna un módulo categórico bajo la identificación: Agrégalo al panel de ajustes modelos sin censura.
+ 2. Las tres opciones anteriores se desplegarán como botones de acción independientes dentro del submenú de selección de IA de tu aplicación móvil.
+### Fase 2: Descarga y Almacenamiento Local
+ 1. Dispara un hilo asíncrono para iniciar la petición HTTP GET apuntando a la URL del modelo seleccionado.
+ 2. Escribe el búfer de datos entrantes en el almacenamiento privado de la aplicación:
+   context.getFilesDir() + "/uncensored_models/".
+ 3. Muestra una barra de progreso que compare continuamente la longitud actual del archivo descargado con el valor de la cabecera Content-Length.
+### Fase 3: Activación e Inferencia
+ 1. Al completarse la descarga, el gestor de NDI (llama.cpp) tomará la ruta absoluta del archivo .gguf recién guardado.
+ 2. Se cargará el modelo en la memoria RAM asignada utilizando la función llama_load_model_from_file(...), garantizando que la ejecución se mantenga activa solo dentro del espacio privado de la aplicación sin permisos hacia el sistema de archivos general.Este es el plano técnico, las instrucciones y los endpoints de descarga directa para integrar los modelos sin censura en tu aplicación, incluyendo la instrucción para agregar el panel específico.
+## 1. URLs de Descarga Directa
+Para descargar los archivos cuantizados GGUF, tu backend realizará peticiones GET a las siguientes rutas:
+ * **Dolphin-2.9.3-Mistral-7B-32k-GGUF:**
+   [https://huggingface.co/macadeliccc/dolphin-2.9.3-mistral-7B-32K-GGUF/resolve/main/dolphin-2.9.3-mistral-7b-32k-Q4_K_M.gguf](https://huggingface.co/macadeliccc/dolphin-2.9.3-mistral-7B-32K-GGUF/resolve/main/dolphin-2.9.3-mistral-7b-32k-Q4_K_M.gguf)
+ * **Nous-Hermes-2-Mistral-7B-DPO-GGUF:**
+   [https://huggingface.co/NousResearch/Nous-Hermes-2-Mistral-7B-DPO-GGUF/resolve/main/Nous-Hermes-2-Mistral-7B-DPO.Q4_K_M.gguf](https://huggingface.co/NousResearch/Nous-Hermes-2-Mistral-7B-DPO-GGUF/resolve/main/Nous-Hermes-2-Mistral-7B-DPO.Q4_K_M.gguf)
+ * **Mistral-7B-Instruct-v0.2-Uncensored (variante comunitaria):**
+   [https://huggingface.co/TheBloke/Mistral-7B-Instruct-v0.2-Uncensored-GGUF/resolve/main/mistral-7b-instruct-v0.2-uncensored.Q4_K_M.gguf](https://huggingface.co/TheBloke/Mistral-7B-Instruct-v0.2-Uncensored-GGUF/resolve/main/mistral-7b-instruct-v0.2-uncensored.Q4_K_M.gguf)
+## 2. Instrucciones Técnicas y Flujo de Integración
+Cuando el usuario oprima el botón de instalación en la interfaz, el sistema deberá procesar los siguientes pasos de manera estricta y secuencial:
+### Fase 1: Enrolamiento en la Interfaz
+ 1. La aplicación registrará de manera interna un módulo categórico bajo la identificación: Agrégalo al panel de ajustes modelos sin censura.
+ 2. Las tres opciones anteriores se desplegarán como botones de acción independientes dentro del submenú de selección de IA de tu aplicación móvil.
+### Fase 2: Descarga y Almacenamiento Local
+ 1. Dispara un hilo asíncrono para iniciar la petición HTTP GET apuntando a la URL del modelo seleccionado.
+ 2. Escribe el búfer de datos entrantes en el almacenamiento privado de la aplicación:
+   context.getFilesDir() + "/uncensored_models/".
+ 3. Muestra una barra de progreso que compare continuamente la longitud actual del archivo descargado con el valor de la cabecera Content-Length.
+### Fase 3: Activación e Inferencia
+ 1. Al completarse la descarga, el gestor de NDI (llama.cpp) tomará la ruta absoluta del archivo .gguf recién guardado.
+ 2. Se cargará el modelo en la memoria RAM asignada utilizando la función llama_load_model_from_file(...), garantizando que la ejecución se mantenga activa solo dentro del espacio privado de la aplicación sin permisos hacia el sistema de archivos general.Quiero utilizar este proyecto cómo funciona la aplicación original la cual es como un asistente ejecutable y realiza acciones como una persona física navega en la pantalla abre acciones investiga como un usuario normal abre aplicaciones cierra etcétera realiza cualquier tipo de acción física interactuando en la pantalla como si fuera un usuario real pero no quiero que funcione mediante apis quiero que funcione con modelos de inteligencia artificial locales instalables para celulares Android entonces quiero que elimines todo lo que solicita apis y que desde la aplicación me permita y me dé la opción de descargar los siguientes modelos de inteligencia artificial de manera local en el celular sin redirigirme a urls externas o páginas web externasAsí que una vez se ha instalado por primera vez el apk debe pedir todos los permisos necesarios para que la aplicación funcione libremente como si fuera una persona normal interactúe entre aplicaciones navegue toque la pantalla realice acciones etcétera ya que quiero que funcione como la aplicación original de soba pero no mediante api sino modelos locales tal cual te lo estoy indicando y como te los estoy indicando debe funcionar en lenguaje natural ya que yo no uso comandos ni los usaré Y no deben haber órdenes preestablecidas ya que se asignarán diversas tareas por eso debe ser como el proyecto original

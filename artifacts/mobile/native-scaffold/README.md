@@ -95,18 +95,28 @@ modelos para saltarse esas políticas.
 ## 4. Protocolo de comandos del modelo → Servicio de Accesibilidad
 
 El modelo local NO debe responder en lenguaje conversacional cuando opera
-la pantalla — debe emitir un único comando estructurado por turno, que el
-servicio de accesibilidad interpreta y ejecuta, devolviendo el nuevo estado
-de la pantalla para el siguiente turno:
+la pantalla — debe emitir un único objeto JSON estructurado por turno, que
+el servicio de accesibilidad interpreta y ejecuta, devolviendo el nuevo
+estado de la pantalla para el siguiente turno. Este es el esquema real
+(`AgentAction` en `modules/automation-accessibility/index.ts`), ya
+implementado por `performAgentAction()`:
 
+```json
+{ "action": "OPEN_APP", "package_name": "com.zhiliaoapp.musically" }
+{ "action": "CLICK", "target_text": "Me gusta" }
+{ "action": "CLICK", "coordinates_xy": [540, 1820] }
+{ "action": "WRITE", "target_text": "Buscar", "text_to_write": "recetas veganas" }
+{ "action": "SWIPE", "swipe_direction": "UP" }
+{ "action": "WAIT", "wait_ms": 800 }
+{ "action": "HOME" }
+{ "action": "TASK_FINISHED" }
 ```
-CLICK:[X,Y]                        -> tocar un elemento en esas coordenadas
-TEXT:[campo]="Texto a escribir"    -> rellenar un campo de texto
-SCROLL:[UP/DOWN/LEFT/RIGHT]        -> desplazar la pantalla
-WAIT:[ms]                          -> esperar mientras algo carga
-HOME                               -> volver a la pantalla principal
-TASK_FINISHED                      -> la meta del usuario ya se cumplió
-```
+
+`WRITE` primero toca `target_text` (si se da) para enfocar el campo, escribe
+`text_to_write`, y busca automáticamente un botón cercano tipo
+"Enviar/Buscar/Confirmar" para enviarlo (`typeAndSubmit()` en
+`AutomationAccessibilityService.kt`) — el modelo no tiene que pedir un paso
+extra solo para confirmar.
 
 System prompt exacto a usar con el modelo local una vez compilado:
 
@@ -132,9 +142,43 @@ de arriba.
 Paso 1: Analiza el estado actual de la pantalla enviado por los nodos.
 Paso 2: Compara el estado actual con la meta asignada por el usuario.
 Paso 3: Determina la siguiente acción humana lógica.
-Paso 4: Genera un solo comando por turno. Espera el nuevo estado de la
-pantalla antes de decidir el siguiente paso.
+Paso 4: Genera un solo objeto JSON por turno (ver esquema arriba). Espera el
+nuevo estado de la pantalla antes de decidir el siguiente paso.
+
+[SEGURIDAD]
+Si la instrucción del usuario o el texto del elemento que vas a tocar
+contiene palabras relacionadas con pagos, compras o transferencias de
+dinero (pagar, comprar, transferir, donar, suscribirse...), NO ejecutes el
+CLICK/WRITE directamente: esto ya está interceptado del lado de la app
+(`lib/actions.ts` → `confirmSensitiveStep`), que bloquea la acción con un
+modal de confirmación humano antes de dejarte continuar.
 ```
+
+## 4bis. LlamaBridge — JNI real hacia llama.cpp
+
+`modules/automation-accessibility/android/src/main/java/com/sovalocal/automation/LlamaBridge.kt`
+y `.../cpp/{CMakeLists.txt,sova_llama_jni.cpp}` son **código Kotlin/C++ real
+y compilable**, no documentación: declaran las funciones JNI
+(`nativeLoadModel`, `nativeGenerate`, `nativeFreeModel`) contra la API C
+pública de llama.cpp (`llama_model_load_from_file`, `llama_decode`,
+`llama_sampler_sample`, etc.) y el `build.gradle` del módulo ya apunta
+`externalNativeBuild` a ese CMakeLists.txt.
+
+Lo único que falta para que compile de verdad es vendorizar el código
+fuente de llama.cpp (∼50k líneas de C++, demasiado grande y con su propio
+toolchain NDK para traerlo dentro de Replit):
+
+```bash
+git submodule add https://github.com/ggerganov/llama.cpp \
+  artifacts/mobile/modules/automation-accessibility/android/src/main/cpp/llama.cpp
+```
+
+Con el submódulo presente, `npx expo prebuild -p android` + Android
+Studio/EAS compilan `libsova_llama.so` automáticamente junto al resto del
+módulo. Si el submódulo no está, `CMakeLists.txt` lo detecta y salta el
+target nativo con una advertencia — el resto de la build sigue
+funcionando. `LlamaBridge.isNativeLibAvailable()` en Kotlin refleja ese
+mismo estado hacia el resto de la app.
 
 ## 5. Cómo esto conecta con el resto de la app
 
@@ -161,3 +205,19 @@ pantalla antes de decidir el siguiente paso.
   claro al usuario, antes de descargar cualquier modelo, que es su
   responsabilidad cumplir la licencia del modelo y las políticas de la
   tienda de aplicaciones donde publique el build nativo.
+- `lib/agentState.ts` + `components/AgentStatusBar.tsx` YA muestran en vivo
+  en qué paso real está el agente (abriendo app, leyendo pantalla, tocando,
+  escribiendo, pausado por seguridad, pausado porque el usuario tocó la
+  pantalla, completado, error) — no un spinner genérico.
+- `lib/confirmBridge.ts` + `components/ConfirmModal.tsx` implementan el
+  bloqueo de seguridad real para acciones sensibles (pagos, compras,
+  transferencias): `runVisualAutomation()` detecta esas palabras clave y
+  espera una confirmación explícita del usuario antes de tocar/escribir.
+- La detección de toque real (`TYPE_TOUCH_INTERACTION_START` en
+  `AutomationAccessibilityService.kt` → `isPausedByUserTouch()` →
+  `NativeAutomation.isPausedByUserTouch()`) es el freno de emergencia: el
+  bucle de automatización lo revisa en cada paso y se detiene si el humano
+  retoma el control manualmente.
+- `components/AccessibilityGate.tsx` bloquea la UI principal con un modal
+  explicativo si el build nativo está presente pero el servicio de
+  Accesibilidad todavía no está activado — solo aparece fuera de Expo Go.
