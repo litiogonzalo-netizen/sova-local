@@ -20,11 +20,28 @@
       "package": "com.sovalocal.assistant",
       "permissions": [
         "SEND_SMS",
+        "READ_SMS",
+        "RECEIVE_SMS",
+        "READ_CONTACTS",
+        "WRITE_CONTACTS",
         "READ_CALENDAR",
         "WRITE_CALENDAR",
+        "READ_PHONE_STATE",
+        "CALL_PHONE",
         "SYSTEM_ALERT_WINDOW",
         "FOREGROUND_SERVICE",
-        "POST_NOTIFICATIONS"
+        "FOREGROUND_SERVICE_SPECIAL_USE",
+        "FOREGROUND_SERVICE_DATA_SYNC",
+        "POST_NOTIFICATIONS",
+        "QUERY_ALL_PACKAGES",
+        "PACKAGE_USAGE_STATS",
+        "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+        "RECEIVE_BOOT_COMPLETED",
+        "WAKE_LOCK",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "INTERNET",
+        "ACCESS_NETWORK_STATE"
       ]
     },
     "web": {
@@ -39,7 +56,26 @@
       ],
       "expo-font",
       "expo-web-browser",
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Sova Local necesita acceso a tus contactos para poder resolver nombres al llamar o enviar mensajes de texto por ti."
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Sova Local necesita acceso a tu calendario para crear eventos y recordatorios que le pides que agende.",
+          "remindersPermission": "Sova Local necesita acceso a tus recordatorios para poder crearlos por ti."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Sova Local necesita tu ubicación para trazar rutas y abrir direcciones cuando le pides que te lleve a algún lugar."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

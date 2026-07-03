@@ -113,6 +113,18 @@ export default function AdvancedAutomationScreen() {
         Kotlin ya están en native-scaffold/.
       </Block>
 
+      <Block title="Permisos que ya pide la app">
+        Al primer inicio, Sova Local pide automáticamente notificaciones,
+        calendario, contactos y ubicación. SMS y llamadas usan compositores
+        nativos que no piden permiso runtime aparte. Para el control total de
+        pantalla, el manifiesto ya declara SYSTEM_ALERT_WINDOW (dibujar sobre
+        otras apps), FOREGROUND_SERVICE (mantenerse activo mientras opera),
+        QUERY_ALL_PACKAGES (poder abrir cualquier app por su nombre de
+        paquete) y el servicio de Accesibilidad (leer y tocar la pantalla).
+        Solo el interruptor de Accesibilidad exige un toque manual tuyo —
+        Android lo obliga por seguridad, ningún permiso puede saltarse eso.
+      </Block>
+
       <Block title="Panel de multiagentes">
         Hoy la app ya reparte cada instrucción entre 4 roles locales
         (Planificador, dos Ejecutores y un Verificador) que corren pasos en
