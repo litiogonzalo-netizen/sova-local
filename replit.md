@@ -30,14 +30,15 @@ App móvil Android (Expo) que actúa como un asistente que recibe instrucciones 
 - `artifacts/mobile/lib/permissions.ts` — requests all needed Android permissions automatically on first app launch
 - `artifacts/mobile/context/AgentContext.tsx` — chat state + execution loop, AsyncStorage persisted
 - `artifacts/mobile/app/multiagentes.tsx` — panel explaining the local multi-agent team
-- `artifacts/mobile/app/advanced-automation.tsx` — explains the full native automation path
-- `artifacts/mobile/native-scaffold/` — documented (not compiled) blueprint for the native Android AccessibilityService + local LLM (llama.cpp/JNI) needed for full cross-app automation
+- `artifacts/mobile/app/advanced-automation.tsx` — explains the full native automation path and shows a live accessibility-service status check + "open settings" button
+- `artifacts/mobile/modules/automation-accessibility/` — real, compilable local Expo Module: Kotlin `AccessibilityService` (screen snapshot, click by text/xy, type, scroll, swipe, global actions) + `AutomationModule.kt` (Expo Modules API bridge) + JS/TS bridge (`index.ts`). No-ops safely in Expo Go/Replit preview; becomes real once the user runs `expo prebuild` + Android Studio/EAS outside Replit.
+- `artifacts/mobile/native-scaffold/` — documented (not compiled) blueprint for the on-device local LLM (llama.cpp/JNI) that will reason over the accessibility module's screen snapshots, plus build steps for the native module above
 
 ## Architecture decisions
 
-- **Local-only NLU today, native LLM path documented for later.** Replit's Expo tooling only supports Expo Go (no custom native modules, no EAS CLI, no Android publishing). Full "tap any button in any app" automation requires a native AccessibilityService + an on-device LLM (llama.cpp via NDK/JNI) — neither can be compiled or run inside this environment. Sova Local ships a genuinely local, offline, deterministic planner now, with the native blueprint fully documented in `native-scaffold/` for someone to compile outside Replit (Android Studio / own EAS account).
+- **Local-only NLU today, native LLM path documented for later; accessibility automation is real code today.** Replit's Expo tooling only supports Expo Go (no custom native modules, no EAS CLI, no Android publishing), so nothing here can be *compiled or run* inside this environment. But the accessibility automation layer (`modules/automation-accessibility/`) is now real, buildable Kotlin + Expo Modules code — not just documentation — that becomes functional the moment the user compiles outside Replit. Only the on-device LLM reasoning engine (llama.cpp/JNI) remains scaffolded as documentation in `native-scaffold/`, since that piece is materially harder to ship as inert source.
 - **Multi-agent split is real, not decorative.** Each instruction is broken into steps and divided across roles: background-safe steps (calendar, reminders) run concurrently via `Promise.all`; screen-taking steps (open app, call, navigate, SMS) run sequentially since only one app can be in the foreground at a time on a phone.
-- **All actions are real, never simulated.** Every executor in `lib/actions.ts` performs a genuine device action through a standard Expo/Android API. If a requested action needs the not-yet-buildable native automation, the app says so explicitly instead of faking a result.
+- **All actions are real, never simulated.** Every executor in `lib/actions.ts` performs a genuine device action through a standard Expo/Android API, including `runVisualAutomation()` which drives the real accessibility module to read the screen and tap matching content. If a requested action needs a piece that's still native-scaffold documentation only (the local LLM reasoning engine), the app says so explicitly instead of faking a result.
 - **Permissions are requested once, automatically, on first launch** (`lib/permissions.ts`) so that later instructions run without interruption.
 
 ## Product

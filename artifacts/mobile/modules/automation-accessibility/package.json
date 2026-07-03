@@ -1,0 +1,11 @@
+{
+  "name": "automation-accessibility",
+  "version": "1.0.0",
+  "description": "Local Expo module (Android only): real AccessibilityService bridge that lets Sova Local read the screen and perform taps, swipes, text input and global navigation in ANY app, like a real user. Only compiles/runs in a native dev-client or release build — not in Expo Go and not inside Replit's preview.",
+  "main": "index.ts",
+  "types": "index.ts",
+  "license": "UNLICENSED",
+  "peerDependencies": {
+    "expo-modules-core": "*"
+  }
+}

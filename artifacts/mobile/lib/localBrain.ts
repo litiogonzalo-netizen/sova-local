@@ -26,6 +26,7 @@ export type ActionType =
   | "set_reminder"
   | "navigate"
   | "share"
+  | "visual_automation"
   | "unknown";
 
 export type PlannedAction = {
@@ -75,9 +76,28 @@ export function planTask(instruction: string): ActionPlan {
   const wantsReminder = /\b(recu[eé]rdame|recordatorio|remind)\b/.test(lower);
   const wantsRide = /\b(uber|viaje|taxi|ride)\b/.test(lower);
   const wantsSearch = /\b(busca|buscar|search|pide|ordena|pedir|order|compra)\b/.test(lower);
-  const wantsNavigate = /\b(llevame|lleva|navega|direcciones|como llego|ruta)\b/.test(lower);
+  const wantsNavigate = /\b(llevame|lleva|direcciones|como llego|ruta)\b/.test(lower);
+
+  // Multi-step, in-app, screen-level automation (open app + perceive + act on
+  // real content, e.g. "abre TikTok y dale like a los videos de IA"). This
+  // requires the native AccessibilityService bridge — see
+  // native-scaffold/README.md and lib/nativeAutomation.ts.
+  const wantsVisualAutomation =
+    /\b(dale like|da like|like a|dar like|comenta|comentale|sigue a|síguelo|siguelo|desliza|deslizar|scroll|navega( en| por)?|explora|recorre|automatiza|controla|revisa (todos|todas)|responde a|contesta a)\b/.test(
+      lower,
+    );
 
   const app = findAppByKeywords(lower);
+
+  if (app && wantsVisualAutomation) {
+    steps.push({
+      id: id(),
+      type: "visual_automation",
+      label: `Automatizar en ${app.label}: ${text}`,
+      params: { appId: app.id, instruction: text },
+    });
+    return { summary: text, steps };
+  }
 
   if (app) {
     steps.push({

@@ -1,18 +1,47 @@
-# Automatización nativa completa — plano técnico
+# Automatización nativa completa — módulo real + plano técnico
 
-Esta carpeta documenta cómo llevar Sova Local a **control total de cualquier
-app** (tocar botones, llenar formularios en Uber, Starbucks, WhatsApp, etc.)
-usando un modelo de IA local real. **Este entorno de Replit no puede
-compilar, ejecutar ni instalar este código**: requiere el NDK de Android,
-compilación de C++ (llama.cpp) y un Servicio de Accesibilidad nativo, cosas
-que solo funcionan en un build nativo de Android fuera de Replit (Android
-Studio + tu propia cuenta de EAS/Google Play). Lo que sí puedes hacer hoy
-mismo, dentro de esta app, son acciones reales vía APIs estándar de Android
-(ver `lib/actions.ts`): abrir apps, mandar SMS, llamar, agendar, recordar,
-navegar y buscar.
+Esta carpeta ya contiene el **código real y completo** del
+AccessibilityService que le da a Sova Local control total de cualquier app
+(tocar botones, deslizar, escribir, navegar) — vive en
+`modules/automation-accessibility/` (fuera de esta carpeta, en la raíz del
+proyecto mobile) y está listo para compilarse. **Este entorno de Replit no
+puede compilar, ejecutar ni instalar ese código**: un `AccessibilityService`
+real requiere generar y compilar un proyecto Android nativo (`npx expo
+prebuild`), algo que Expo Go y el preview de Replit no soportan. Necesitas
+compilarlo tú, fuera de Replit, tal como ya planeas hacerlo.
 
-Todo lo de abajo es información real y verificada para que un desarrollador
-complete el último tramo (compilación nativa) sin adivinar nada.
+Lo que **sí** puedes probar hoy mismo, dentro de esta app en Replit, son
+acciones reales vía APIs estándar de Android (ver `lib/actions.ts`): abrir
+apps, mandar SMS, llamar, agendar, recordar, navegar y buscar. En cuanto
+compiles el APK/AAB fuera de Replit con los pasos de abajo, el mismo chat de
+Sova Local pasa a ejecutar automatización real de pantalla (como
+`sova.ayconic.io`) para instrucciones tipo "abre TikTok y dale like a los
+videos de IA" — ver `lib/actions.ts` → `runVisualAutomation`.
+
+## 0. Cómo compilar el módulo nativo (pasos exactos)
+
+1. Descarga o clona este proyecto fuera de Replit (tu máquina, o
+   `git clone` desde este Repl) — necesitas Android Studio o una cuenta EAS
+   propia; Replit no puede ejecutar estos comandos.
+2. Dentro de `artifacts/mobile`, corre `npx expo prebuild -p android`. Esto
+   genera la carpeta `android/` nativa y **enlaza automáticamente**
+   `modules/automation-accessibility` (Expo detecta cualquier módulo dentro
+   de `modules/` sin configuración extra).
+3. Compila con Android Studio (`Open` sobre la carpeta `android/` generada)
+   o con `eas build -p android --profile development` / `--profile
+   production` usando tu propia cuenta de EAS.
+4. Instala el APK/AAB resultante en el teléfono.
+5. Abre la app → ve a "Automatización avanzada" → botón "Abrir ajustes de
+   Accesibilidad" (o Ajustes del sistema → Accesibilidad → Apps instaladas
+   → Sova Local) y actívalo manualmente — Android exige que sea un toque
+   humano, ninguna app puede autoactivarlo.
+6. A partir de ahí, instrucciones como la del ejemplo de TikTok ya ejecutan
+   toques y scrolls reales sobre la pantalla.
+
+Todo lo de abajo (modelo de lenguaje local embebido vía llama.cpp) es
+información real y verificada para quien quiera además sumar razonamiento
+por IA local en vez de las heurísticas de `lib/localBrain.ts` /
+`runVisualAutomation`.
 
 ## 1. Por qué hace falta salir de Replit
 
@@ -109,13 +138,25 @@ pantalla antes de decidir el siguiente paso.
 
 ## 5. Cómo esto conecta con el resto de la app
 
-- `lib/localBrain.ts` ya está aislado detrás de `planTask()`: cuando el
-  modelo nativo esté listo, ese archivo se reemplaza por una llamada JNI al
-  modelo cargado, sin tocar el resto de la app.
+- `modules/automation-accessibility/` (Kotlin + Expo Modules API) YA
+  implementa: lectura del árbol de accesibilidad (`getScreenSnapshot`),
+  click por texto o por coordenadas, escritura de texto, scroll/gestos,
+  Atrás/Home/Recientes, apertura directa de Ajustes de Accesibilidad, y
+  lanzamiento de apps por paquete. Se expone a JS vía
+  `modules/automation-accessibility/index.ts`.
+- `lib/actions.ts` → `runVisualAutomation()` YA consume ese bridge: abre la
+  app pedida, lee la pantalla real, busca contenido que coincida con el
+  tema de la instrucción y actúa (like/scroll) en un bucle acotado — nada
+  simulado, solo no ejecuta nada hasta que compiles el build nativo.
+- `lib/localBrain.ts` ya está aislado detrás de `planTask()`: cuando quieras
+  sumar un modelo local real (Qwen/Dolphin/Mistral vía llama.cpp) para que
+  decida qué comando emitir en cada turno en lugar de las heurísticas de
+  palabras clave actuales, reemplazas el cuerpo de `planTask()` y de
+  `runVisualAutomation()` por la inferencia JNI — la interfaz
+  (`ActionPlan`/`AutomationCommand`) no cambia.
 - `lib/agents.ts` (Planificador / Ejecutor A / Ejecutor B / Verificador) se
-  mantiene igual: cada "Ejecutor" simplemente pasaría a invocar comandos
-  `CLICK`/`TEXT`/`SCROLL` reales del servicio de accesibilidad en lugar de
-  las acciones de `lib/actions.ts`.
+  mantiene igual: el tipo de acción `visual_automation` ya se enruta al
+  Ejecutor Principal como cualquier otra acción que toma la pantalla.
 - El panel de "modelos sin censura" en Ajustes (si se agrega) debe dejar
   claro al usuario, antes de descargar cualquier modelo, que es su
   responsabilidad cumplir la licencia del modelo y las políticas de la

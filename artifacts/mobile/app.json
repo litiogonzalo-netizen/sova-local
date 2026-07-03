@@ -17,7 +17,15 @@
       "supportsTablet": false
     },
     "android": {
-      "permissions": ["SEND_SMS", "READ_CALENDAR", "WRITE_CALENDAR"]
+      "package": "com.sovalocal.assistant",
+      "permissions": [
+        "SEND_SMS",
+        "READ_CALENDAR",
+        "WRITE_CALENDAR",
+        "SYSTEM_ALERT_WINDOW",
+        "FOREGROUND_SERVICE",
+        "POST_NOTIFICATIONS"
+      ]
     },
     "web": {
       "favicon": "./assets/images/icon.png"

@@ -14,6 +14,7 @@ import * as SMS from "expo-sms";
 import { APPS_CATALOG } from "./appsCatalog";
 import { findContactNumber } from "./contacts";
 import type { PlannedAction } from "./localBrain";
+import * as NativeAutomation from "../modules/automation-accessibility";
 import { flashSettingsToast, flashToast } from "./toastBridge";
 
 export type ExecutionResult = {
@@ -138,6 +139,149 @@ async function navigate(destination: string): Promise<ExecutionResult> {
   return { ok: true, message: `Ruta abierta hacia ${destination}` };
 }
 
+const STOPWORDS = new Set([
+  "el", "la", "los", "las", "de", "del", "en", "y", "que", "un", "una", "unos", "unas",
+  "todos", "todas", "los videos", "video", "videos", "les", "le", "da", "dale", "like",
+  "a", "con", "por", "para", "abre", "abrir", "abre y", "sobre",
+]);
+
+function normalize(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+/** Pulls out the topic the user wants Sova to look for on screen, e.g. "inteligencia artificial". */
+function extractTopicKeywords(instruction: string): string[] {
+  const lower = instruction.toLowerCase();
+  const markers = [
+    "que digan o hablen sobre ",
+    "que hablen sobre ",
+    "que hablen de ",
+    "que digan sobre ",
+    "que digan de ",
+    "sobre ",
+    "relacionados con ",
+    "relacionado con ",
+    "de ",
+  ];
+  let topic = "";
+  for (const marker of markers) {
+    const idx = lower.indexOf(marker);
+    if (idx !== -1) {
+      topic = instruction.slice(idx + marker.length).trim();
+      break;
+    }
+  }
+  if (!topic) return [];
+  const words = normalize(topic)
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length > 2 && !STOPWORDS.has(w));
+  return Array.from(new Set(words));
+}
+
+const MAX_AUTOMATION_STEPS = 25;
+const STEP_DELAY_MS = 900;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Real, perception-based, cross-app automation: opens the target app, then
+ * repeatedly reads the actual on-screen accessibility tree and acts on it
+ * (tap a matching "like"/action element, then scroll for more content).
+ * Every tap/scroll here is a genuine AccessibilityService action against
+ * whatever is really on screen — nothing is simulated. Only runs once this
+ * project is compiled natively (see native-scaffold/README.md) and the user
+ * has enabled Sova Local under Ajustes → Accesibilidad.
+ */
+async function runVisualAutomation(appId: string, instruction: string): Promise<ExecutionResult> {
+  const app = APPS_CATALOG.find((a) => a.id === appId);
+  if (!app) return { ok: false, message: "No conozco esa app todavía" };
+
+  if (!NativeAutomation.isAvailable) {
+    flashSettingsToast(
+      "Esta acción necesita el build nativo de Sova Local (con AccessibilityService). Compílalo fuera de Replit — ver Automatización avanzada en Ajustes.",
+    );
+    return {
+      ok: false,
+      message:
+        "Automatización visual no disponible en este build. Compila la app fuera de Replit (Android Studio / tu cuenta de EAS) para activar el control real de pantalla — ver Automatización avanzada en Ajustes.",
+    };
+  }
+
+  if (!NativeAutomation.isServiceEnabled()) {
+    flashToast("Activa Sova Local en Ajustes → Accesibilidad para permitir el control de pantalla.", {
+      label: "Abrir ajustes",
+      onPress: () => NativeAutomation.openAccessibilitySettings(),
+    });
+    return {
+      ok: false,
+      message: "Sova Local necesita que actives el servicio de Accesibilidad para automatizar la pantalla",
+    };
+  }
+
+  const launched = NativeAutomation.launchApp(app.androidPackage);
+  if (!launched) {
+    return { ok: false, message: `No se pudo abrir ${app.label} para automatizar` };
+  }
+  await sleep(1500);
+
+  const topicKeywords = extractTopicKeywords(instruction);
+  const wantsLike = /\b(dale like|da like|like a|dar like)\b/.test(instruction.toLowerCase());
+  const visitedTexts = new Set<string>();
+  let actionsPerformed = 0;
+
+  for (let step = 0; step < MAX_AUTOMATION_STEPS; step++) {
+    const nodes = NativeAutomation.getScreenSnapshot();
+    if (nodes.length === 0) break;
+
+    if (topicKeywords.length > 0) {
+      const contentMatch = nodes.find((n) => {
+        const haystack = normalize(`${n.text} ${n.desc}`);
+        const key = `${n.text}|${n.desc}`;
+        return topicKeywords.some((k) => haystack.includes(k)) && !visitedTexts.has(key);
+      });
+
+      if (contentMatch) {
+        visitedTexts.add(`${contentMatch.text}|${contentMatch.desc}`);
+        if (wantsLike) {
+          const likeNode = nodes.find((n) => {
+            const desc = normalize(n.desc);
+            return n.clickable && (desc.includes("like") || desc.includes("me gusta") || desc.includes("corazon"));
+          });
+          if (likeNode) {
+            NativeAutomation.performCommand({ type: "CLICK_XY", x: likeNode.x, y: likeNode.y });
+            actionsPerformed++;
+            await sleep(STEP_DELAY_MS);
+          }
+        }
+      }
+    }
+
+    NativeAutomation.performCommand({ type: "SCROLL", direction: "DOWN" });
+    await sleep(STEP_DELAY_MS);
+  }
+
+  if (topicKeywords.length === 0) {
+    return {
+      ok: true,
+      message: `Navegación completada en ${app.label} (no se identificó un tema específico para filtrar contenido).`,
+    };
+  }
+
+  return {
+    ok: true,
+    message:
+      actionsPerformed > 0
+        ? `Listo: recorrí ${app.label} e interactué con ${actionsPerformed} publicación(es) sobre "${topicKeywords.join(" ")}"`
+        : `Recorrí ${app.label} pero no encontré contenido sobre "${topicKeywords.join(" ")}" en esta sesión`,
+  };
+}
+
 export async function executeAction(action: PlannedAction): Promise<ExecutionResult> {
   switch (action.type) {
     case "open_app":
@@ -154,6 +298,8 @@ export async function executeAction(action: PlannedAction): Promise<ExecutionRes
       return setReminder(action.params.title ?? "Recordatorio");
     case "navigate":
       return navigate(action.params.destination ?? "");
+    case "visual_automation":
+      return runVisualAutomation(action.params.appId ?? "", action.params.instruction ?? "");
     default:
       return {
         ok: false,
