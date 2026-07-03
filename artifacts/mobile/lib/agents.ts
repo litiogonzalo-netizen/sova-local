@@ -6,15 +6,22 @@
  *
  * - Planificador: turns the instruction into an ordered list of steps
  *   (see lib/localBrain.ts).
- * - Ejecutor A / Ejecutor B: steps that don't need to take over the screen
- *   (creating a calendar event, scheduling a reminder) run concurrently
- *   across two executor agents.
- * - Ejecutor Principal: steps that DO take over the screen (opening an
- *   app, placing a call, navigating, sending an SMS through the system
- *   composer) must run one at a time, in order — only one app can be in
- *   the foreground at once on a phone.
+ * - Ejecutor A: steps that don't need to take over the screen (creating a
+ *   calendar event, scheduling a reminder) run concurrently.
+ * - Ejecutor Principal: steps that take over the screen to open an app or
+ *   navigate — always active, since at least one executor must be able to
+ *   run screen-taking actions.
+ * - Ejecutor C: handles calls, SMS, and web searches — also screen-taking,
+ *   so it runs one at a time, in order.
  * - Verificador: reviews every result once the team is done and reports
  *   whether the overall objective was completed.
+ *
+ * The user can turn individual agents on/off (Ajustes → Panel de
+ * multiagentes), keeping between MIN_ACTIVE_AGENTS and MAX_ACTIVE_AGENTS
+ * active. "Ejecutor Principal" is pinned — it can't be turned off, since
+ * it's the fallback that guarantees any plan can still run. When the whole
+ * multi-agent mode is switched off, every step runs sequentially through a
+ * single generic agent instead.
  *
  * This is real division of labor over real device actions — there is no
  * simulated output. It is intentionally NOT presented as multiple separate
@@ -25,7 +32,13 @@
 
 import type { ActionType } from "./localBrain";
 
-export type AgentId = "planner" | "executor-a" | "executor-b" | "verifier";
+export type AgentId = "planner" | "executor-a" | "executor-b" | "executor-c" | "verifier" | "solo";
+
+export const PINNED_AGENT: AgentId = "executor-b";
+export const MIN_ACTIVE_AGENTS = 2;
+export const MAX_ACTIVE_AGENTS = 5;
+
+export const TOGGLEABLE_AGENTS: AgentId[] = ["planner", "executor-a", "executor-c", "verifier"];
 
 export const AGENTS: Record<AgentId, { name: string; description: string }> = {
   planner: {
@@ -34,37 +47,64 @@ export const AGENTS: Record<AgentId, { name: string; description: string }> = {
   },
   "executor-a": {
     name: "Ejecutor A",
-    description: "Ejecuta acciones en segundo plano (agenda, recordatorios)",
+    description: "Ejecuta en paralelo acciones de fondo (agenda, recordatorios)",
   },
   "executor-b": {
-    name: "Ejecutor B",
-    description: "Ejecuta acciones que requieren tomar la pantalla (apps, llamadas, mensajes)",
+    name: "Ejecutor Principal",
+    description: "Abre apps y traza rutas — siempre activo",
+  },
+  "executor-c": {
+    name: "Ejecutor C",
+    description: "Se encarga de llamadas, mensajes y búsquedas",
   },
   verifier: {
     name: "Verificador",
     description: "Revisa los resultados y confirma si la misión se cumplió",
   },
+  solo: {
+    name: "Agente",
+    description: "Modo agente único: ejecuta todo de forma secuencial",
+  },
 };
 
 const BACKGROUND_TYPES: ActionType[] = ["create_event", "set_reminder"];
+const SECONDARY_SCREEN_TYPES: ActionType[] = ["call", "send_sms", "search_web"];
 
 /**
- * Assigns each action type to the agent responsible for running it.
+ * Assigns each action type to the agent responsible for running it, given
+ * the currently active agent roster. Falls back to the pinned executor
+ * whenever the specialized agent for that task type is turned off.
  */
-export function assignAgent(type: ActionType): AgentId {
-  if (BACKGROUND_TYPES.includes(type)) return "executor-a";
-  return "executor-b";
+export function assignAgent(
+  type: ActionType,
+  activeAgentIds: AgentId[],
+  multiAgentEnabled: boolean,
+): AgentId {
+  if (!multiAgentEnabled) return "solo";
+
+  if (BACKGROUND_TYPES.includes(type)) {
+    return activeAgentIds.includes("executor-a") ? "executor-a" : PINNED_AGENT;
+  }
+  if (SECONDARY_SCREEN_TYPES.includes(type)) {
+    return activeAgentIds.includes("executor-c") ? "executor-c" : PINNED_AGENT;
+  }
+  return PINNED_AGENT;
 }
 
 /**
  * Groups steps into concurrency batches:
  * - All consecutive background-safe steps (executor-a) run together via
  *   Promise.all — real concurrency, not staged animation.
- * - Screen-taking steps (executor-b) each run alone, one after another.
+ * - Screen-taking steps each run alone, one after another.
+ * When multi-agent mode is off, every step runs in its own sequential
+ * batch regardless of type.
  */
 export function batchByConcurrency<T extends { type: ActionType }>(
   steps: T[],
+  multiAgentEnabled: boolean,
 ): T[][] {
+  if (!multiAgentEnabled) return steps.map((s) => [s]);
+
   const batches: T[][] = [];
   let current: T[] = [];
 
@@ -82,4 +122,18 @@ export function batchByConcurrency<T extends { type: ActionType }>(
   }
   if (current.length > 0) batches.push(current);
   return batches;
+}
+
+export function clampActiveAgents(ids: AgentId[]): AgentId[] {
+  const withPinned = ids.includes(PINNED_AGENT) ? ids : [...ids, PINNED_AGENT];
+  const unique = Array.from(new Set(withPinned));
+  if (unique.length < MIN_ACTIVE_AGENTS) {
+    for (const candidate of TOGGLEABLE_AGENTS) {
+      if (unique.length >= MIN_ACTIVE_AGENTS) break;
+      if (!unique.includes(candidate)) unique.push(candidate);
+    }
+  }
+  return unique.slice(0, MAX_ACTIVE_AGENTS).includes(PINNED_AGENT)
+    ? unique.slice(0, MAX_ACTIVE_AGENTS)
+    : [...unique.slice(0, MAX_ACTIVE_AGENTS - 1), PINNED_AGENT];
 }

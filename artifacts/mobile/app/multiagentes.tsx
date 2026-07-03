@@ -1,75 +1,96 @@
 import { Feather } from "@expo/vector-icons";
 import React from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
-import { AGENTS } from "@/lib/agents";
+import { useAgentsSettings } from "@/context/AgentsSettingsContext";
+import { AGENTS, MAX_ACTIVE_AGENTS, MIN_ACTIVE_AGENTS, PINNED_AGENT, type AgentId } from "@/lib/agents";
 
-const ORDER: (keyof typeof AGENTS)[] = ["planner", "executor-a", "executor-b", "verifier"];
+const ORDER: AgentId[] = ["planner", "executor-a", "executor-b", "executor-c", "verifier"];
 
-const ICONS: Record<keyof typeof AGENTS, keyof typeof Feather.glyphMap> = {
+const ICONS: Record<AgentId, keyof typeof Feather.glyphMap> = {
   planner: "git-branch",
   "executor-a": "layers",
   "executor-b": "smartphone",
+  "executor-c": "phone-call",
   verifier: "check-square",
+  solo: "user",
 };
 
 export default function MultiAgentesScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { multiAgentEnabled, activeAgentIds, toggleMultiAgent, toggleAgent } = useAgentsSettings();
 
   return (
     <ScrollView
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
     >
-      <Text style={[styles.title, { color: colors.foreground }]}>Equipo de agentes locales</Text>
+      <View style={[styles.powerCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={styles.powerTextWrap}>
+          <Text style={[styles.powerTitle, { color: colors.foreground }]}>Modo multiagentes</Text>
+          <Text style={[styles.powerSubtitle, { color: colors.mutedForeground }]}>
+            {multiAgentEnabled
+              ? `${activeAgentIds.length} de ${MAX_ACTIVE_AGENTS} agentes activos`
+              : "Apagado — un solo agente ejecuta todo en orden"}
+          </Text>
+        </View>
+        <Switch
+          value={multiAgentEnabled}
+          onValueChange={toggleMultiAgent}
+          trackColor={{ false: colors.muted, true: colors.primary }}
+          thumbColor={colors.foreground}
+        />
+      </View>
+
       <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
         Cuando le das una instrucción a Sova Local, no la ejecuta un solo
-        proceso de principio a fin: se reparte entre estos agentes, cada uno
-        con una responsabilidad distinta, todos corriendo en tu teléfono, sin
-        conexión a internet.
+        proceso de principio a fin: se reparte entre estos agentes, todos
+        corriendo en tu teléfono, sin conexión a internet. Elige entre{" "}
+        {MIN_ACTIVE_AGENTS} y {MAX_ACTIVE_AGENTS} agentes activos —{" "}
+        {AGENTS[PINNED_AGENT].name} siempre está encendido porque es el que
+        garantiza que cualquier plan se pueda ejecutar.
       </Text>
 
       {ORDER.map((key) => {
         const agent = AGENTS[key];
+        const isActive = activeAgentIds.includes(key);
+        const isPinned = key === PINNED_AGENT;
         return (
-          <View key={key} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View key={key} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, opacity: multiAgentEnabled ? 1 : 0.45 }]}>
             <View style={[styles.iconWrap, { backgroundColor: colors.accent }]}>
               <Feather name={ICONS[key]} size={18} color={colors.primary} />
             </View>
             <View style={styles.cardText}>
-              <Text style={[styles.cardTitle, { color: colors.foreground }]}>{agent.name}</Text>
+              <Text style={[styles.cardTitle, { color: colors.foreground }]}>
+                {agent.name}
+                {isPinned ? "  ·  fijo" : ""}
+              </Text>
               <Text style={[styles.cardDesc, { color: colors.mutedForeground }]}>
                 {agent.description}
               </Text>
             </View>
+            <Switch
+              value={isActive || isPinned}
+              disabled={isPinned || !multiAgentEnabled}
+              onValueChange={() => toggleAgent(key)}
+              trackColor={{ false: colors.muted, true: colors.primary }}
+              thumbColor={colors.foreground}
+            />
           </View>
         );
       })}
 
-      <View style={[styles.note, { backgroundColor: colors.accent }]}>
-        <Feather name="info" size={14} color={colors.primary} />
-        <Text style={[styles.noteText, { color: colors.foreground }]}>
-          Cuando pides varias cosas a la vez (ej. "agenda la reunión y
-          recuérdame llamar a Ana"), el Planificador divide la instrucción en
-          pasos y el Ejecutor A corre esos pasos de fondo en paralelo,
-          mientras el Ejecutor B se encarga de los pasos que necesitan abrir
-          una app o la pantalla del teléfono, uno a la vez. Al final, el
-          Verificador confirma en el chat qué se completó y qué no.
-        </Text>
-      </View>
-
       <View style={[styles.note, { backgroundColor: colors.accent, marginTop: 10 }]}>
         <Feather name="cpu" size={14} color={colors.primary} />
         <Text style={[styles.noteText, { color: colors.foreground }]}>
-          Estos 4 roles corren sobre un mismo motor de razonamiento local (ver
-          Ajustes → Automatización avanzada). No son 4 modelos de IA
-          distintos instalados hoy — para correr varios modelos locales
-          reales (Qwen, Dolphin, Mistral) a la vez, hace falta compilar la
-          app nativa descrita en "native-scaffold", ya que requiere
-          descargar e inicializar cada modelo GGUF por separado en memoria.
+          Estos roles corren sobre un mismo motor de razonamiento local (ver
+          Ajustes → Automatización avanzada). No son modelos de IA distintos
+          instalados hoy — para que cada agente use un modelo local real
+          (Qwen, Dolphin, Mistral) descargado en Ajustes → Modelos, hace
+          falta el motor de inferencia nativo descrito en "native-scaffold".
         </Text>
       </View>
     </ScrollView>
@@ -78,7 +99,18 @@ export default function MultiAgentesScreen() {
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingTop: 24 },
-  title: { fontSize: 21, fontFamily: "Inter_700Bold", marginBottom: 10 },
+  powerCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+  },
+  powerTextWrap: { flex: 1, paddingRight: 12 },
+  powerTitle: { fontSize: 15.5, fontFamily: "Inter_700Bold" },
+  powerSubtitle: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
   subtitle: { fontSize: 13.5, lineHeight: 20, fontFamily: "Inter_400Regular", marginBottom: 20 },
   card: {
     flexDirection: "row",

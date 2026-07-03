@@ -14,11 +14,15 @@ import { Platform } from "react-native";
 
 const PRIMED_KEY = "sova_permissions_primed_v1";
 
-export async function primePermissionsOnce(): Promise<void> {
-  if (Platform.OS === "web") return;
+/**
+ * Returns true the first time it actually primes permissions (so the
+ * caller can flash a confirmation toast), false on subsequent launches.
+ */
+export async function primePermissionsOnce(): Promise<boolean> {
+  if (Platform.OS === "web") return false;
 
   const already = await AsyncStorage.getItem(PRIMED_KEY).catch(() => null);
-  if (already) return;
+  if (already) return false;
 
   await Promise.allSettled([
     Notifications.requestPermissionsAsync(),
@@ -27,4 +31,5 @@ export async function primePermissionsOnce(): Promise<void> {
   ]);
 
   await AsyncStorage.setItem(PRIMED_KEY, "1").catch(() => {});
+  return true;
 }

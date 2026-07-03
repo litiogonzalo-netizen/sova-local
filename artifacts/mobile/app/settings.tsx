@@ -89,7 +89,7 @@ export default function SettingsScreen() {
         <Row
           icon="users"
           title="Panel de multiagentes"
-          subtitle="Cómo se reparten tus instrucciones entre los agentes locales"
+          subtitle="Enciende/apaga agentes y elige entre 2 y 5 activos"
           onPress={() => router.push("/multiagentes")}
         />
         <Row
@@ -97,6 +97,16 @@ export default function SettingsScreen() {
           title="Automatización avanzada"
           subtitle="Control total de cualquier app — requiere un paso extra"
           onPress={() => router.push("/advanced-automation")}
+        />
+      </View>
+
+      <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>MODELOS</Text>
+      <View style={styles.group}>
+        <Row
+          icon="hard-drive"
+          title="Modelos locales"
+          subtitle="10 modelos gratis (Qwen, Mistral, Alibaba...) + sección sin censura"
+          onPress={() => router.push("/models")}
         />
       </View>
 

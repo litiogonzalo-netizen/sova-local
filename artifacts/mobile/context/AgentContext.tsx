@@ -13,6 +13,8 @@ import { executeAction } from "@/lib/actions";
 import { assignAgent, batchByConcurrency, type AgentId } from "@/lib/agents";
 import { planTask, type PlannedAction } from "@/lib/localBrain";
 import { primePermissionsOnce } from "@/lib/permissions";
+import { useAgentsSettings } from "@/context/AgentsSettingsContext";
+import { useToast } from "@/context/ToastContext";
 
 export type StepStatus = "pending" | "running" | "done" | "failed";
 
@@ -52,6 +54,8 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
   const [isReady, setIsReady] = useState(false);
   const messagesRef = useRef<Message[]>([]);
   messagesRef.current = messages;
+  const { multiAgentEnabled, activeAgentIds } = useAgentsSettings();
+  const { showToast } = useToast();
 
   useEffect(() => {
     (async () => {
@@ -62,7 +66,12 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
         setIsReady(true);
       }
     })();
-    primePermissionsOnce().catch(() => {});
+    primePermissionsOnce()
+      .then((primed) => {
+        if (primed) showToast("Permisos de calendario, notificaciones y contactos listos ✓");
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -111,7 +120,7 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
       steps: plan.steps.map((s) => ({
         ...s,
         status: "pending" as StepStatus,
-        agentId: assignAgent(s.type),
+        agentId: assignAgent(s.type, activeAgentIds, multiAgentEnabled),
       })),
       createdAt: Date.now(),
     };
@@ -122,7 +131,7 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
     // necesitan tomar la pantalla (agenda, recordatorios) corren en
     // paralelo entre sí; los que sí toman la pantalla (abrir apps,
     // llamar, navegar, mandar SMS) corren uno a la vez, en orden.
-    const batches = batchByConcurrency(plan.steps);
+    const batches = batchByConcurrency(plan.steps, multiAgentEnabled);
 
     for (const batch of batches) {
       batch.forEach((step) => updateStep(agentMessageId, step.id, { status: "running" }));
@@ -146,7 +155,7 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
       );
       await delay(200);
     }
-  }, [updateStep]);
+  }, [updateStep, activeAgentIds, multiAgentEnabled]);
 
   const clearHistory = useCallback(() => {
     setMessages([]);

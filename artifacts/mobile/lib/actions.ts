@@ -14,6 +14,7 @@ import * as SMS from "expo-sms";
 import { APPS_CATALOG } from "./appsCatalog";
 import { findContactNumber } from "./contacts";
 import type { PlannedAction } from "./localBrain";
+import { flashSettingsToast, flashToast } from "./toastBridge";
 
 export type ExecutionResult = {
   ok: boolean;
@@ -54,6 +55,7 @@ async function searchWeb(query: string): Promise<ExecutionResult> {
 async function sendSms(to: string, body: string, name?: string): Promise<ExecutionResult> {
   const available = await SMS.isAvailableAsync();
   if (!available) {
+    flashSettingsToast("Este dispositivo no puede enviar SMS desde esta app.");
     return { ok: false, message: "Este dispositivo no puede enviar SMS" };
   }
   let recipient = to;
@@ -77,14 +79,21 @@ async function makeCall(number: string, name?: string): Promise<ExecutionResult>
   }
   const url = `tel:${target}`;
   const canOpen = await Linking.canOpenURL(url).catch(() => false);
-  if (!canOpen) return { ok: false, message: "No se pudo iniciar la llamada" };
+  if (!canOpen) {
+    flashSettingsToast("No se pudo iniciar la llamada. Revisa los permisos de teléfono.");
+    return { ok: false, message: "No se pudo iniciar la llamada" };
+  }
   await Linking.openURL(url);
   return { ok: true, message: `Llamando a ${target}` };
 }
 
 async function createEvent(title: string): Promise<ExecutionResult> {
-  const { status } = await Calendar.requestCalendarPermissionsAsync();
+  flashToast("Sova necesita permiso de calendario para crear este evento…");
+  const { status, canAskAgain } = await Calendar.requestCalendarPermissionsAsync();
   if (status !== "granted") {
+    if (!canAskAgain) {
+      flashSettingsToast("Permiso de calendario bloqueado. Actívalo en Ajustes.");
+    }
     return { ok: false, message: "Sin permiso de calendario" };
   }
   const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
@@ -105,8 +114,12 @@ async function createEvent(title: string): Promise<ExecutionResult> {
 }
 
 async function setReminder(title: string): Promise<ExecutionResult> {
-  const { status } = await Notifications.requestPermissionsAsync();
+  flashToast("Sova necesita permiso de notificaciones para el recordatorio…");
+  const { status, canAskAgain } = await Notifications.requestPermissionsAsync();
   if (status !== "granted") {
+    if (!canAskAgain) {
+      flashSettingsToast("Permiso de notificaciones bloqueado. Actívalo en Ajustes.");
+    }
     return { ok: false, message: "Sin permiso de notificaciones" };
   }
   await Notifications.scheduleNotificationAsync({

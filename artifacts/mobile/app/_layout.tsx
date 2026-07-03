@@ -15,6 +15,9 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AgentProvider } from "@/context/AgentContext";
+import { AgentsSettingsProvider } from "@/context/AgentsSettingsContext";
+import { ModelsProvider } from "@/context/ModelsContext";
+import { ToastProvider } from "@/context/ToastContext";
 import { useColors } from "@/hooks/useColors";
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
@@ -36,6 +39,7 @@ function RootLayoutNav() {
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="settings" options={{ title: "Ajustes", presentation: "modal" }} />
       <Stack.Screen name="multiagentes" options={{ title: "Panel de multiagentes" }} />
+      <Stack.Screen name="models" options={{ title: "Modelos" }} />
       <Stack.Screen
         name="advanced-automation"
         options={{ title: "Automatización avanzada" }}
@@ -66,9 +70,15 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <GestureHandlerRootView>
             <KeyboardProvider>
-              <AgentProvider>
-                <RootLayoutNav />
-              </AgentProvider>
+              <ToastProvider>
+                <AgentsSettingsProvider>
+                  <ModelsProvider>
+                    <AgentProvider>
+                      <RootLayoutNav />
+                    </AgentProvider>
+                  </ModelsProvider>
+                </AgentsSettingsProvider>
+              </ToastProvider>
             </KeyboardProvider>
           </GestureHandlerRootView>
         </QueryClientProvider>

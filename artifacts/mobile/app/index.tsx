@@ -1,28 +1,24 @@
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useRef } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ChatBubble } from "@/components/ChatBubble";
 import { Composer } from "@/components/Composer";
 import { TypingIndicator } from "@/components/TypingIndicator";
+import { ToastHost } from "@/components/Toast";
 import { useAgent } from "@/context/AgentContext";
+import { useAgentsSettings } from "@/context/AgentsSettingsContext";
 import { useColors } from "@/hooks/useColors";
-
-const SUGGESTIONS = [
-  "Recuérdame llamar al dentista mañana",
-  "Manda un mensaje a mi hermano diciendo que llego tarde",
-  "Abre Spotify",
-  "Búscame un buen café cerca",
-];
 
 export default function ChatScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { messages, isThinking, sendInstruction } = useAgent();
+  const { multiAgentEnabled, activeAgentIds, toggleMultiAgent } = useAgentsSettings();
   const listRef = useRef<FlatList>(null);
 
   const data = [...messages].reverse();
@@ -46,13 +42,38 @@ export default function ChatScreen() {
             </Text>
           </View>
         </View>
-        <Pressable
-          onPress={() => router.push("/settings")}
-          hitSlop={10}
-          testID="settings-button"
-        >
-          <Feather name="settings" size={20} color={colors.mutedForeground} />
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={() => router.push("/multiagentes")}
+            style={[
+              styles.multiAgentToggle,
+              { backgroundColor: multiAgentEnabled ? colors.accent : colors.muted, borderColor: colors.border },
+            ]}
+          >
+            <Switch
+              value={multiAgentEnabled}
+              onValueChange={toggleMultiAgent}
+              trackColor={{ false: colors.muted, true: colors.primary }}
+              thumbColor={colors.foreground}
+              style={styles.headerSwitch}
+            />
+            <Text
+              style={[
+                styles.multiAgentToggleText,
+                { color: multiAgentEnabled ? colors.primary : colors.mutedForeground },
+              ]}
+            >
+              {multiAgentEnabled ? `${activeAgentIds.length} agentes` : "Off"}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => router.push("/settings")}
+            hitSlop={10}
+            testID="settings-button"
+          >
+            <Feather name="settings" size={20} color={colors.mutedForeground} />
+          </Pressable>
+        </View>
       </View>
 
       {messages.length === 0 ? (
@@ -64,28 +85,9 @@ export default function ChatScreen() {
             Dile a Sova qué necesitas
           </Text>
           <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-            Todo se procesa localmente en tu teléfono, sin enviar nada a la nube.
+            Escribí libremente lo que quieras que haga — no hay sugerencias ni
+            acciones predefinidas, todo lo eliges tú.
           </Text>
-          <View style={styles.suggestions}>
-            {SUGGESTIONS.map((s) => (
-              <Pressable
-                key={s}
-                onPress={() => sendInstruction(s)}
-                style={({ pressed }) => [
-                  styles.suggestionChip,
-                  {
-                    backgroundColor: colors.card,
-                    borderColor: colors.border,
-                    opacity: pressed ? 0.7 : 1,
-                  },
-                ]}
-              >
-                <Text style={[styles.suggestionText, { color: colors.cardForeground }]}>
-                  {s}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
         </View>
       ) : (
         <FlatList
@@ -111,6 +113,7 @@ export default function ChatScreen() {
           <Composer onSend={sendInstruction} disabled={isThinking} />
         </View>
       </KeyboardAvoidingView>
+      <ToastHost />
     </View>
   );
 }
@@ -126,6 +129,18 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   headerTitleWrap: { flexDirection: "row", alignItems: "center", gap: 10 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 12 },
+  multiAgentToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 14,
+    paddingVertical: 3,
+    paddingHorizontal: 6,
+  },
+  headerSwitch: { transform: [{ scale: 0.7 }] },
+  multiAgentToggleText: { fontSize: 10, fontFamily: "Inter_600SemiBold" },
   avatar: {
     width: 34,
     height: 34,
@@ -161,12 +176,4 @@ const styles = StyleSheet.create({
     marginTop: 4,
     marginBottom: 22,
   },
-  suggestions: { width: "100%", gap: 10 },
-  suggestionChip: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 16,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-  },
-  suggestionText: { fontSize: 13.5, fontFamily: "Inter_500Medium" },
 });
