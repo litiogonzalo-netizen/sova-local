@@ -1,0 +1,8 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "n78ElKi1a7ScTsdSN_m-K"
+uri = "file://artifacts/mobile/assets/images/icon.png"
+type = "image"
+title = "owl AI assistant icon"

@@ -1,0 +1,2 @@
+- [Expo native automation limits](expo-native-automation-limits.md) — Replit's Expo tooling can't build/run native AccessibilityService or on-device llama.cpp LLMs; only Expo Go APIs work.
+- [Mobile workflow naming](expo-workflow-naming.md) — mobile artifact workflow name for restart_workflow isn't the artifact slug; use listWorkflows() to confirm.
