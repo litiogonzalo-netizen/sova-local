@@ -41,6 +41,8 @@ export type AutomationCommand =
   | { type: "HOME" }
   | { type: "RECENTS" };
 
+export type SystemSettingsScreen = "storage" | "apps" | "battery" | "default";
+
 /**
  * Rigid JSON action schema meant to be the actual contract with a future
  * on-device LLM (see native-scaffold/README.md § LlamaBridge): the model
@@ -55,6 +57,8 @@ export type AgentAction =
   | { action: "SWIPE"; swipe_direction: "UP" | "DOWN" | "LEFT" | "RIGHT" }
   | { action: "WAIT"; wait_ms?: number }
   | { action: "HOME" }
+  | { action: "INSTALL_APP"; package_name: string }
+  | { action: "UNINSTALL_APP"; package_name: string }
   | { action: "TASK_FINISHED" };
 
 type NativeAutomationModule = {
@@ -64,6 +68,9 @@ type NativeAutomationModule = {
   performCommand(commandJson: string): boolean;
   launchApp(packageName: string): boolean;
   isPausedByUserTouch(): boolean;
+  openPlayStoreListing(packageName: string): boolean;
+  requestUninstall(packageName: string): boolean;
+  openSystemSettings(screen: SystemSettingsScreen): boolean;
 };
 
 const NativeAutomation = requireOptionalNativeModule<NativeAutomationModule>("AutomationAccessibility");
@@ -118,6 +125,46 @@ export function launchApp(packageName: string): boolean {
 }
 
 /**
+ * Opens the real Play Store listing for a package. Android never lets a
+ * regular app silently install another one — the "Instalar" tap has to
+ * happen on Play Store's own screen, same as for a human. Once there, the
+ * automation loop can locate and tap that button with CLICK_TEXT if the
+ * Accessibility service is enabled.
+ */
+export function openPlayStoreListing(packageName: string): boolean {
+  if (!NativeAutomation) return false;
+  try {
+    return NativeAutomation.openPlayStoreListing(packageName);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Triggers Android's own uninstall confirmation dialog for a package. That
+ * system dialog cannot be skipped by any app — but once it's showing, the
+ * automation loop can tap its "Desinstalar"/"OK" button for the user.
+ */
+export function requestUninstall(packageName: string): boolean {
+  if (!NativeAutomation) return false;
+  try {
+    return NativeAutomation.requestUninstall(packageName);
+  } catch {
+    return false;
+  }
+}
+
+/** Deep-links into Android's own storage/apps/battery settings screens. */
+export function openSystemSettings(screen: SystemSettingsScreen): boolean {
+  if (!NativeAutomation) return false;
+  try {
+    return NativeAutomation.openSystemSettings(screen);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * True while the real human just touched the screen themselves (detected by
  * the accessibility service via TYPE_TOUCH_INTERACTION_START/END). This is
  * the emergency-stop signal: the automation loop must check this every step
@@ -151,6 +198,10 @@ export function performAgentAction(action: AgentAction): boolean {
       return performCommand({ type: "SWIPE_DIRECTION", direction: action.swipe_direction });
     case "HOME":
       return performCommand({ type: "HOME" });
+    case "INSTALL_APP":
+      return openPlayStoreListing(action.package_name);
+    case "UNINSTALL_APP":
+      return requestUninstall(action.package_name);
     case "WAIT":
     case "TASK_FINISHED":
       return true;

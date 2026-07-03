@@ -40,6 +40,10 @@ App móvil Android (Expo) que actúa como un asistente que recibe instrucciones 
 - `artifacts/mobile/lib/confirmBridge.ts` + `components/ConfirmModal.tsx` — real blocking confirmation modal gate for sensitive actions (pagos/compras/transferencias) that `runVisualAutomation()` awaits before tapping/writing anything matching payment-related keywords.
 - `artifacts/mobile/components/AccessibilityGate.tsx` — blocks the main UI with an explanatory modal when the native build is present but the Accessibility service isn't enabled yet; no-ops in Expo Go.
 - `artifacts/mobile/native-scaffold/README.md` — documented (not compiled) blueprint for the on-device local LLM system prompt/JSON protocol, plus build steps for the native modules above
+- `artifacts/mobile/lib/deviceReport.ts` — real device diagnostics (model/OS via expo-device, storage via expo-file-system legacy API, battery via expo-battery, network via expo-network) and real cache-clearing (`clearSovaCache()`); powers both "revisa mi celular y analiza el equipo" and the Optimización panel
+- `artifacts/mobile/app/optimizer.tsx` — Optimización screen (Ajustes → Optimización): live real stats, a "Liberar caché de Sova Local" button, and deep links into Android's own Almacenamiento/Apps/Batería settings for anything the OS itself must gate
+- `localBrain.ts` `splitCompoundInstruction()` — splits compound Spanish instructions ("... y luego ...", "... después ...") into ordered fragments so one message can drive an arbitrarily long chain of real steps; `device_report`/`optimize_device`/`research` are additional `ActionType`s handled in `lib/actions.ts`
+- `modules/automation-accessibility/` also exposes `openPlayStoreListing()`/`requestUninstall()`/`openSystemSettings()` (real Kotlin + JS bridge, native-build-only) so `AgentAction` can express `INSTALL_APP`/`UNINSTALL_APP` — Android still requires the user-visible Play Store/uninstall dialog itself, but the automation loop can drive that dialog once it's open
 
 ## Architecture decisions
 
@@ -48,12 +52,18 @@ App móvil Android (Expo) que actúa como un asistente que recibe instrucciones 
 - **All actions are real, never simulated.** Every executor in `lib/actions.ts` performs a genuine device action through a standard Expo/Android API, including `runVisualAutomation()` which drives the real accessibility module to read the screen and tap matching content. If a requested action needs a piece that's still native-scaffold documentation only (the local LLM reasoning engine), the app says so explicitly instead of faking a result.
 - **Permissions are requested once, automatically, on first launch** (`lib/permissions.ts`) so that later instructions run without interruption.
 - **Safety-first automation loop.** `runVisualAutomation()` checks a real touch-based emergency stop (`isPausedByUserTouch()`, driven by the accessibility service's `TYPE_TOUCH_INTERACTION_START` detection) on every step, and gates any payment/purchase/transfer-like tap or write behind a real blocking confirmation modal (`ConfirmModal` via `confirmBridge.ts`) before executing it.
+- **Compound instructions are split, not truncated.** `planTask()` splits on sequential connectors ("y luego", "después", ";") before pattern-matching, so "abre WhatsApp y luego llama a Juan, después recuérdame comprar pan" becomes 3 ordered real steps instead of only the first one running.
+- **"Infinite"/long automation is bounded by real content, not an arbitrary small cap.** `runVisualAutomation()`'s step ceiling was raised (25 → 500) and its real stop condition is now "N consecutive identical screen snapshots" (end of feed/page) or a real emergency stop — never a fake "task complete" after a fixed handful of steps.
+- **RAM/storage optimization is honestly bounded by Android's app sandbox.** No Android app — Sova included, rooted or not — can silently free another app's RAM or wipe its cache; that requires the OS's own Almacenamiento/Apps settings UI. `optimize_device` therefore does the one thing it genuinely can (clear Sova's own cache dir, real bytes reported) and deep-links to Android's real settings for the rest, saying so explicitly instead of claiming a fake full "optimization".
 
 ## Product
 
-- Chat-style interface: user types or picks a suggested instruction in Spanish, Sova Local plans it locally and executes real actions (open apps via deep link, send SMS, place calls, resolve contacts by name, create calendar events, schedule reminders, open maps directions, web search).
+- Chat-style interface: user types or picks a suggested instruction in Spanish, Sova Local plans it locally and executes real actions (open apps via deep link, send SMS, place calls, resolve contacts by name, create calendar events, schedule reminders, open maps directions, web search), including compound multi-step instructions in one message.
 - "Panel de multiagentes" screen shows the 4 local agent roles and how they divide work.
 - "Automatización avanzada" screen explains, transparently, what full cross-app automation requires and what's already built vs. what still needs a native build outside Replit.
+- "Revisa mi celular y analiza el equipo" (or asking Sova directly in chat) returns a real diagnostic (model, OS, storage used/free, battery, network) — never mocked numbers.
+- Ajustes → Optimización: real storage/battery/network stats, a working "Liberar caché de Sova Local" button, and direct links into Android's own Almacenamiento/Apps/Batería settings for anything that requires the OS itself.
+- "Investiga a fondo sobre X" opens a real search and, once the native accessibility build is active, keeps reading/scrolling real results instead of stopping after one step.
 
 ## User preferences
 

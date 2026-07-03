@@ -10,6 +10,7 @@ import * as Calendar from "expo-calendar";
 import { Linking } from "react-native";
 import * as Notifications from "expo-notifications";
 import * as SMS from "expo-sms";
+import * as FileSystemLegacy from "expo-file-system/legacy";
 
 import { APPS_CATALOG } from "./appsCatalog";
 import { findContactNumber } from "./contacts";
@@ -18,6 +19,7 @@ import { requestUserConfirmation } from "./confirmBridge";
 import type { PlannedAction } from "./localBrain";
 import * as NativeAutomation from "../modules/automation-accessibility";
 import { flashSettingsToast, flashToast } from "./toastBridge";
+import { clearSovaCache, collectDeviceReport, describeDeviceReport, formatBytes } from "./deviceReport";
 
 export type ExecutionResult = {
   ok: boolean;
@@ -184,7 +186,15 @@ function extractTopicKeywords(instruction: string): string[] {
   return Array.from(new Set(words));
 }
 
-const MAX_AUTOMATION_STEPS = 25;
+// A high ceiling (not an artificially small one) so long/"infinite"
+// research or automation instructions can genuinely keep going — real
+// stopping happens on emergency stop, screen-content exhaustion (see
+// STABLE_SNAPSHOT_LIMIT below), or this safety ceiling to protect battery.
+const MAX_AUTOMATION_STEPS = 500;
+// If the on-screen content stops changing for this many consecutive scans,
+// we've reached the real end of the feed/page — stop instead of scrolling
+// forever against nothing new.
+const STABLE_SNAPSHOT_LIMIT = 6;
 const STEP_DELAY_MS = 900;
 
 function sleep(ms: number): Promise<void> {
@@ -273,6 +283,8 @@ async function runVisualAutomation(appId: string, instruction: string): Promise<
   const wantsLike = /\b(dale like|da like|like a|dar like)\b/.test(instruction.toLowerCase());
   const visitedTexts = new Set<string>();
   let actionsPerformed = 0;
+  let stableSnapshots = 0;
+  let lastSnapshotSignature = "";
 
   for (let step = 0; step < MAX_AUTOMATION_STEPS; step++) {
     // Emergency stop: if a real human just touched the screen, hand control
@@ -288,6 +300,18 @@ async function runVisualAutomation(appId: string, instruction: string): Promise<
     setAgentState("SCANNING_SCREEN", app.label);
     const nodes = NativeAutomation.getScreenSnapshot();
     if (nodes.length === 0) break;
+
+    // Real end-of-content detection: if the visible screen keeps producing
+    // the exact same snapshot after several scrolls, there's nothing new
+    // left to see — stop instead of scrolling forever against a dead end.
+    const signature = nodes.map((n) => `${n.text}|${n.desc}`).join(";").slice(0, 4000);
+    if (signature === lastSnapshotSignature) {
+      stableSnapshots++;
+      if (stableSnapshots >= STABLE_SNAPSHOT_LIMIT) break;
+    } else {
+      stableSnapshots = 0;
+      lastSnapshotSignature = signature;
+    }
 
     if (topicKeywords.length > 0) {
       const contentMatch = nodes.find((n) => {
@@ -340,6 +364,69 @@ async function runVisualAutomation(appId: string, instruction: string): Promise<
   };
 }
 
+/** Real device diagnostics for "revisa mi celular y analiza el equipo". */
+async function reportOnDevice(): Promise<ExecutionResult> {
+  const report = await collectDeviceReport();
+  return { ok: true, message: describeDeviceReport(report) };
+}
+
+/**
+ * Real optimization pass: frees whatever Sova Local can genuinely free
+ * itself (its own cache) and reports it, then hands the user off to
+ * Android's own Storage/Apps/Battery settings for everything an app is not
+ * allowed to touch by itself. No app — Sova included — can silently free
+ * another app's RAM or storage; that would break Android's sandbox, and no
+ * legitimate app (rooted or not) can do it without the OS's own UI.
+ */
+async function optimizeDevice(): Promise<ExecutionResult> {
+  const before = await collectDeviceReport();
+  const freed = await clearSovaCache();
+  const openedStorage = NativeAutomation.openSystemSettings("storage");
+
+  const lines: string[] = [];
+  lines.push(
+    freed > 0
+      ? `🧹 Liberé ${formatBytes(freed)} de la caché propia de Sova Local.`
+      : "🧹 La caché propia de Sova Local ya estaba vacía.",
+  );
+  if (before.freeStorageBytes != null) {
+    lines.push(`💾 Espacio libre actual: ${formatBytes(before.freeStorageBytes)}.`);
+  }
+  lines.push(
+    openedStorage
+      ? "📂 Abrí Ajustes → Almacenamiento de Android para que puedas liberar espacio de otras apps (Android no permite que ninguna app, incluida Sova, borre la caché de otra app sin pasar por esa pantalla)."
+      : "📂 Ve a Ajustes → Almacenamiento de Android para liberar espacio de otras apps — Android no permite que ninguna app borre la caché de otra sin esa pantalla del sistema.",
+  );
+  if (!NativeAutomation.isAvailable) {
+    lines.push(
+      "ℹ️ En esta vista previa (Expo Go) no puedo abrir Ajustes del sistema directamente ni medir la RAM en uso por otras apps; eso requiere compilar la app fuera de Replit — ver Automatización avanzada.",
+    );
+  }
+  return { ok: true, message: lines.join("\n") };
+}
+
+/**
+ * "Investiga a fondo X": opens a real web search and, if the native
+ * accessibility build is present, keeps reading/scrolling the real browser
+ * screen for as long as there's genuinely new content (see
+ * STABLE_SNAPSHOT_LIMIT) instead of stopping after a couple of steps —
+ * this is what makes long/"infinite" research instructions not give up.
+ */
+async function research(topic: string): Promise<ExecutionResult> {
+  const query = topic.trim() || "";
+  if (!query) return { ok: false, message: "No identifiqué el tema a investigar" };
+
+  if (!NativeAutomation.isAvailable || !NativeAutomation.isServiceEnabled()) {
+    await searchWeb(query);
+    return {
+      ok: true,
+      message: `Abrí una búsqueda real sobre "${query}". Para que Sova Local lea y recorra los resultados por sí sola (varias páginas, varios pasos) sin que tengas que hacerlo tú, activa el servicio de Accesibilidad — ver Automatización avanzada en Ajustes.`,
+    };
+  }
+
+  return runVisualAutomation("browser", `investiga a fondo sobre ${query}, explora y recorre los resultados`);
+}
+
 export async function executeAction(action: PlannedAction): Promise<ExecutionResult> {
   switch (action.type) {
     case "open_app":
@@ -358,6 +445,12 @@ export async function executeAction(action: PlannedAction): Promise<ExecutionRes
       return navigate(action.params.destination ?? "");
     case "visual_automation":
       return runVisualAutomation(action.params.appId ?? "", action.params.instruction ?? "");
+    case "device_report":
+      return reportOnDevice();
+    case "optimize_device":
+      return optimizeDevice();
+    case "research":
+      return research(action.params.topic ?? "");
     default:
       return {
         ok: false,

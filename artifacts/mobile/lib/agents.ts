@@ -67,7 +67,7 @@ export const AGENTS: Record<AgentId, { name: string; description: string }> = {
   },
 };
 
-const BACKGROUND_TYPES: ActionType[] = ["create_event", "set_reminder"];
+const BACKGROUND_TYPES: ActionType[] = ["create_event", "set_reminder", "device_report", "optimize_device"];
 const SECONDARY_SCREEN_TYPES: ActionType[] = ["call", "send_sms", "search_web"];
 
 /**

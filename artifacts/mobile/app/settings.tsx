@@ -100,6 +100,16 @@ export default function SettingsScreen() {
         />
       </View>
 
+      <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>EQUIPO</Text>
+      <View style={styles.group}>
+        <Row
+          icon="activity"
+          title="Optimización"
+          subtitle="Analiza y libera espacio real de almacenamiento y batería"
+          onPress={() => router.push("/optimizer")}
+        />
+      </View>
+
       <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>MODELOS</Text>
       <View style={styles.group}>
         <Row
