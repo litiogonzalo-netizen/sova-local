@@ -1,0 +1,166 @@
+Plan detallado para construir una app Android de automatización tipo asistente
+
+Objetivo: transformar instrucciones en lenguaje natural en acciones reales sobre el dispositivo, observando la pantalla, interpretando la interfaz y ejecutando gestos como un usuario físico, siempre con permisos explícitos y límites de seguridad.
+
+1. Define que la app no debe ser solo chat: debe tener un motor de intención, un observador de pantalla y un ejecutor de acciones.
+2. Separa la arquitectura en módulos: UI conversacional, NLU/LLM, planificador, percepción de pantalla, actuador, memoria, permisos y seguridad.
+3. Usa un servicio de Accesibilidad como componente central para observar jerarquías de vistas y ejecutar clics, scrolls, texto y navegación.
+4. Declara el permiso android.permission.BIND_ACCESSIBILITY_SERVICE en el servicio, no como permiso común solicitado en runtime.
+5. Crea un archivo res/xml/accessibility_service_config.xml para configurar el servicio.
+6. En el manifiesto registra el AccessibilityService con intent-filter android.accessibilityservice.AccessibilityService.
+7. Configura accessibilityEventTypes para capturar cambios de ventana, contenido, foco, texto y notificaciones relevantes.
+8. Usa typeWindowStateChanged para detectar cambios de pantalla o app.
+9. Usa typeWindowContentChanged para refrescar la estructura visible después de cada acción.
+10. Usa typeViewFocused para saber qué campo está activo.
+11. Usa typeViewTextChanged para confirmar inserciones de texto.
+12. Configura accessibilityFeedbackType como feedbackGeneric.
+13. Configura canRetrieveWindowContent=true para leer la jerarquía de nodos.
+14. Configura canPerformGestures=true para poder hacer gestos mediante dispatchGesture.
+15. Configura canRequestFilterKeyEvents=true solo si necesitas interceptar teclas físicas con justificación.
+16. Configura notificationTimeout para evitar exceso de eventos, por ejemplo 100 ms o 200 ms.
+17. Usa packageNames solo si quieres limitar apps; si necesitas todo el dispositivo, no limites paquetes, pero informa al usuario.
+18. Incluye una pantalla de onboarding explicando por qué necesitas Accesibilidad.
+19. No intentes activar Accesibilidad automáticamente: Android exige que el usuario lo habilite manualmente en Ajustes.
+20. Abre ACTION_ACCESSIBILITY_SETTINGS para guiar al usuario a habilitar el servicio.
+21. Solicita permiso de superposición si necesitas controles flotantes: android.permission.SYSTEM_ALERT_WINDOW.
+22. Para superposición, envía al usuario a ACTION_MANAGE_OVERLAY_PERMISSION.
+23. Usa overlay solo para botones del asistente, confirmaciones o estado; no lo uses para ocultar información.
+24. Si necesitas visión por captura de pantalla en tiempo real, usa MediaProjection API.
+25. MediaProjection requiere consentimiento visual del usuario cada sesión o según políticas del sistema.
+26. Declara foreground service si capturas pantalla en segundo plano.
+27. Usa android.permission.FOREGROUND_SERVICE.
+28. En Android recientes declara también android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION si aplica.
+29. Declara un service con foregroundServiceType="mediaProjection".
+30. Inicia captura con MediaProjectionManager.createScreenCaptureIntent().
+31. Procesa frames con ImageReader o VirtualDisplay.
+32. Usa OCR si el texto no aparece en la jerarquía de Accesibilidad.
+33. Usa ML Kit Text Recognition o un motor OCR local para texto dentro de imágenes, canvas o WebViews.
+34. Prioriza Accesibilidad sobre screenshots porque los nodos tienen texto, bounds y acciones más confiables.
+35. Usa screenshots solo cuando la jerarquía esté vacía o sea canvas/OpenGL.
+36. Para controlar apps externas, usa AccessibilityNodeInfo como DOM móvil.
+37. Extrae de cada nodo: text, contentDescription, className, viewIdResourceName, boundsInScreen, clickable, editable, scrollable, enabled, focused.
+38. Convierte la jerarquía en JSON compacto para que el planificador pueda razonar.
+39. Mantén IDs internos temporales para cada nodo visible y así ejecutar acciones precisas.
+40. Implementa búsqueda de elementos por texto exacto, texto parcial, contentDescription, clase, rol y posición.
+41. Implementa heurísticas para botones comunes: Enviar, Redactar, Buscar, Atrás, Guardar, Permitir, Cancelar.
+42. Implementa un planificador que traduzca la instrucción del usuario en pasos: abrir app, observar, decidir, actuar, verificar.
+43. Antes de cada acción, observa la pantalla actual.
+44. Después de cada acción, vuelve a observar para confirmar resultado.
+45. Mantén estado de progreso: acción hecha, pantalla actual, objetivo pendiente y errores.
+46. Para abrir apps, usa PackageManager para listar apps instaladas.
+47. Lanza apps con Intent ACTION_MAIN + CATEGORY_LAUNCHER o getLaunchIntentForPackage.
+48. Mantén un catálogo local de appName, packageName, actividad principal e icono.
+49. Para buscar una app por nombre, normaliza mayúsculas, acentos y alias.
+50. Para hacer clic, usa AccessibilityNodeInfo.performAction(ACTION_CLICK) si el nodo es clicable.
+51. Si el nodo no es clicable, sube a su padre clicable más cercano.
+52. Para escritura, usa ACTION_SET_TEXT en nodos editables.
+53. Si ACTION_SET_TEXT falla, enfoca el campo y usa InputConnection, portapapeles o teclado IME propio.
+54. Para borrar texto, usa ACTION_SET_TEXT con cadena vacía cuando sea posible.
+55. Para scroll, usa ACTION_SCROLL_FORWARD y ACTION_SCROLL_BACKWARD en contenedores scrollables.
+56. Para gestos complejos, usa dispatchGesture con paths de toque, swipe, long press y drag.
+57. Para botón Atrás, usa performGlobalAction(GLOBAL_ACTION_BACK).
+58. Para Home, usa GLOBAL_ACTION_HOME.
+59. Para Recientes, usa GLOBAL_ACTION_RECENTS si tu caso lo justifica.
+60. Para notificaciones, usa GLOBAL_ACTION_NOTIFICATIONS o NotificationListenerService si el usuario lo habilita.
+61. Si necesitas leer notificaciones, declara NotificationListenerService con BIND_NOTIFICATION_LISTENER_SERVICE.
+62. NotificationListener también se habilita manualmente en Ajustes.
+63. Para estadísticas de uso, usa PACKAGE_USAGE_STATS y ACTION_USAGE_ACCESS_SETTINGS.
+64. Usage Stats ayuda a saber app en primer plano y tiempo de uso, pero también requiere permiso manual.
+65. Para contactos, solo solicita READ_CONTACTS si realmente necesitas buscar destinatarios.
+66. Para llamadas, SMS o correo, solicita permisos solo cuando corresponda y con confirmación explícita.
+67. No envíes mensajes, correos, pagos ni compras sin consentimiento final del usuario.
+68. Implementa una capa de acciones sensibles: enviar, pagar, comprar, borrar, publicar, llamar, transferir, compartir datos.
+69. Antes de una acción sensible, muestra confirmación clara: qué se hará, a quién, con qué contenido y en qué app.
+70. Si el usuario niega consentimiento, detén el flujo.
+71. Para seguridad, permite una lista de apps excluidas: banca, salud, autenticadores o trabajo.
+72. Evita capturar contraseñas, OTP, tarjetas y datos biométricos.
+73. Si detectas campos password, no leas ni almacenes su contenido.
+74. Implementa redacción de datos sensibles en logs.
+75. Guarda logs mínimos: timestamp, app, tipo de acción y resultado, no contenido privado.
+76. Cifra preferencias y tokens usando Android Keystore.
+77. Si usas un LLM remoto, informa que capturas texto de pantalla y envías contexto a servidor.
+78. Ofrece modo local para tareas sensibles cuando sea posible.
+79. Define un formato de herramienta interno: observe(), click(nodeId), type(nodeId,text), scroll(nodeId,direction), back(), launch(package).
+80. El LLM no debe tocar Android directamente: debe emitir acciones estructuradas validadas por tu app.
+81. Valida cada acción del LLM contra la pantalla actual antes de ejecutarla.
+82. Si el LLM pide tocar un nodo inexistente, rechaza y vuelve a observar.
+83. Usa límites de pasos para evitar bucles infinitos.
+84. Usa timeouts para esperar cambios de pantalla después de acciones.
+85. Implementa retry controlado: refrescar nodos, buscar padre clicable, intentar scroll, volver atrás.
+86. Implementa detección de popups: permisos, anuncios, errores, diálogos y selectores de cuenta.
+87. Para permisos del sistema, nunca pulses “Permitir” sin que el usuario lo haya solicitado dentro del flujo.
+88. Para anuncios, evita interactuar salvo cerrar o saltar si es necesario.
+89. Para navegación web, usa nodos de Chrome/WebView si están disponibles.
+90. Para canvas o juegos, usa visión: screenshot + OCR + detección visual + gestos por coordenadas.
+91. Las coordenadas deben ser último recurso porque cambian por resolución, teclado y orientación.
+92. Normaliza coordenadas con porcentaje de pantalla si usas visión.
+93. Soporta orientación vertical y horizontal escuchando cambios de configuración.
+94. Mantén una representación de pantalla: tamaño, densidad, app actual, árbol, OCR, foco y teclado visible.
+95. Detecta teclado visible por insets o cambios de bounds.
+96. Si el teclado tapa un botón, ocúltalo con Back o usa scroll.
+97. Implementa memoria de tarea: objetivo original, subtareas, entidades, app elegida y progreso.
+98. Implementa memoria corta de pantalla: últimos árboles y acciones para depurar.
+99. Implementa recuperación: si aparece pantalla inesperada, describe estado, vuelve atrás o reabre app.
+100. Implementa pruebas automatizadas con apps de ejemplo: Ajustes, Gmail, Maps, Mensajes, Chrome.
+101. Prueba flujos básicos: abrir app, buscar texto, pulsar botón, escribir campo, hacer scroll y volver atrás.
+102. Prueba flujos multiapp: copiar dato de una app y pegarlo en otra con consentimiento si aplica.
+103. Prueba errores: botón no encontrado, red lenta, sesión cerrada, permiso denegado, popup inesperado.
+104. El manifiesto mínimo debe incluir la app principal, AccessibilityService, servicios foreground y receivers necesarios.
+105. Ejemplo de permiso en manifest: <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" /> si usarás overlay.
+106. Ejemplo: <uses-permission android:name="android.permission.FOREGROUND_SERVICE" /> para servicios persistentes.
+107. Ejemplo: <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" /> para captura de pantalla en Android compatible.
+108. Ejemplo: <uses-permission android:name="android.permission.POST_NOTIFICATIONS" /> en Android 13+ si muestras notificaciones del servicio.
+109. Ejemplo: <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" /> si usas estadísticas de uso.
+110. Ejemplo service: <service android:name=".automation.AutomationAccessibilityService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true"><intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter><meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility_service_config" /></service>.
+111. Ejemplo config: <accessibility-service android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewFocused|typeViewTextChanged" android:accessibilityFeedbackType="feedbackGeneric" android:canRetrieveWindowContent="true" android:canPerformGestures="true" android:notificationTimeout="100" />.
+112. Para overlay, crea un ForegroundService que agregue vistas con WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY.
+113. Para MediaProjection, crea un Activity de consentimiento y un servicio que mantenga VirtualDisplay activo.
+114. Para OCR, procesa solo regiones necesarias para reducir consumo de batería.
+115. Para rendimiento, no envíes árboles gigantes completos al modelo; resume nodos importantes y conserva IDs.
+116. Filtra nodos invisibles, deshabilitados o sin texto salvo que tengan acciones útiles.
+117. Agrupa elementos por pantalla: barra superior, contenido, navegación inferior, diálogos, teclado.
+118. Genera descripciones semánticas: “botón Redactar abajo a la derecha”, “campo Asunto”, “lista de resultados”.
+119. El planificador debe elegir acciones reversibles primero y pedir confirmación antes del último paso irreversible.
+120. Para correo, puede preparar borradores sin destinatario; enviar requiere confirmación explícita.
+121. Para SMS/WhatsApp, escribir un mensaje puede ser borrador; tocar enviar requiere confirmación.
+122. Para compras, llenar carrito puede ser permitido; pagar requiere confirmación.
+123. Para borrar archivos/contactos, confirma antes de borrar y preferiblemente muestra resumen.
+124. Implementa una política de privacidad clara: qué lee, qué guarda, qué envía y cómo desactivar.
+125. Agrega un botón de pausa/emergencia persistente para detener automatización.
+126. Si el usuario toca la pantalla manualmente, detecta cambio y reobserva antes de continuar.
+127. Usa corrutinas o colas de acciones para serializar eventos: nunca ejecutes dos gestos simultáneos.
+128. Diseña cada acción como transacción: precondición, ejecución, verificación y rollback posible.
+129. Precondición de click: nodo existe, está visible, enabled y tiene bounds válidos.
+130. Verificación de click: cambió pantalla, foco, texto, diálogo o estado esperado.
+131. Precondición de texto: nodo editable o campo enfocado.
+132. Verificación de texto: el árbol contiene el texto insertado o evento typeViewTextChanged.
+133. Precondición de scroll: contenedor scrollable o lista detectada.
+134. Verificación de scroll: cambiaron elementos visibles o posición.
+135. Implementa ranking de elementos cuando hay varios resultados iguales: cercanía al texto, jerarquía, visibilidad y rol.
+136. Si hay ambigüedad, no preguntes en chat si el producto no soporta respuesta; usa confirmación visual o escoge opción más segura.
+137. En una app comercial real, permite al usuario responder aclaraciones desde la UI del asistente.
+138. Integra el LLM con prompts de sistema estrictos: observar antes de actuar, usar acciones estructuradas, verificar después.
+139. El prompt debe prohibir acciones sensibles sin confirmación.
+140. El prompt debe indicar usar la jerarquía de accesibilidad como fuente primaria y screenshots como respaldo.
+141. Guarda ejemplos de tareas como few-shot: abrir cámara, cambiar ajuste, buscar mapa, crear borrador.
+142. Implementa validación server-side o local de políticas: si acción es sensible, bloquea hasta consentimiento.
+143. Diseña permisos graduales: primero Accesibilidad, luego overlay, luego captura, luego notificaciones si se necesitan.
+144. Evita solicitar todos los permisos al inicio; aumenta confianza pidiendo solo lo necesario.
+145. Considera restricciones de Google Play: el uso de Accessibility API debe beneficiar al usuario y estar declarado claramente.
+146. Google Play puede rechazar apps que usen Accesibilidad para automatización abusiva, scraping, fraude o evasión.
+147. Documenta casos de uso legítimos: asistencia, productividad, accesibilidad personal, automatización autorizada.
+148. No automatices bypass de seguridad, CAPTCHA, autenticación bancaria o acciones prohibidas por términos de terceros.
+149. Para depurar, crea una pantalla interna que muestre árbol actual, nodos clicables y última acción.
+150. Añade grabación opcional de sesiones con consentimiento para mejorar modelos y reproducir errores.
+151. Versiona tus esquemas de acción para que el LLM y la app no se desincronicen.
+152. Añade tests unitarios para parser de acciones y tests instrumentados para AccessibilityService.
+153. En Android, muchas acciones dependen de permisos que el usuario habilita manualmente; diseña flujos de activación claros.
+154. La base funcional mínima es: AccessibilityService + árbol de nodos + click + setText + scroll + global back + launch app.
+155. La versión avanzada agrega: MediaProjection + OCR + overlay + NotificationListener + UsageStats + memoria + LLM con políticas.
+156. Flujo operativo recomendado: recibir instrucción, clasificar sensibilidad, elegir app, lanzar app, observar DOM, planear siguiente acción, ejecutar, observar, repetir hasta completar.
+157. Nunca asumas que una acción funcionó; confirma con el estado real de pantalla.
+158. Si el árbol muestra contenido suficiente, interactúa por nodo, no por coordenadas.
+159. Si el árbol no muestra contenido, usa captura visual y coordenadas como último recurso.
+160. Resultado esperado: la app deja de ser un chatbot y se convierte en un agente que percibe, decide, actúa y verifica dentro del dispositivo con permisos controlados.
+
+Resumen técnico: para funcionar como un asistente operativo necesitas principalmente AccessibilityService para interactuar con la pantalla, MediaProjection/OCR para visión cuando Accesibilidad no alcance, overlay para control del usuario, servicios foreground para persistencia, política de consentimiento para acciones sensibles y un planificador que convierta lenguaje natural en acciones estructuradas verificables.

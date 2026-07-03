@@ -1,0 +1,170 @@
+BORRADOR — Plan técnico detallado para una app que funcione como un agente de automatización Android
+
+Objetivo: construir una aplicación/agente capaz de recibir una instrucción del usuario, interpretarla, abrir Chrome u otras apps, observar la pantalla, navegar entre aplicaciones, tocar elementos, escribir texto, desplazarse, ejecutar acciones y verificar resultados de forma controlada, segura y auditable.
+
+1. Recibir la solicitud del usuario en lenguaje natural dentro de la app.
+2. Registrar la hora, sesión, idioma, contexto visible y objetivo declarado por el usuario.
+3. Detectar si el usuario pide una acción informativa, una acción local o una acción sobre otra aplicación.
+4. Clasificar la intención: buscar, abrir app, navegar, editar, enviar, comprar, borrar, configurar, descargar, etc.
+5. Extraer entidades importantes: app objetivo, sitio web, texto a escribir, destinatario, archivo, ubicación, producto o configuración.
+6. Confirmar internamente si la tarea requiere permisos especiales antes de empezar.
+7. Determinar si la tarea puede afectar datos sensibles, cuentas, pagos, mensajes o archivos.
+8. Si la tarea es sensible, preparar una solicitud de consentimiento justo antes del paso irreversible.
+9. Crear un plan inicial dividido en pasos observables y verificables.
+10. Mantener un estado de progreso: pendiente, en curso, bloqueado, completado o cancelado.
+11. Inicializar un módulo de percepción de pantalla basado principalmente en AccessibilityService.
+12. Obtener el árbol de accesibilidad de la pantalla actual.
+13. Leer textos visibles, descripciones de contenido, estados, botones, campos editables y elementos clicables.
+14. Identificar la app activa mediante paquete, actividad o metadatos del sistema.
+15. Comprobar si la pantalla corresponde al launcher, Chrome, una app externa, un diálogo del sistema o la propia app.
+16. Si el usuario pidió Chrome, consultar si Chrome está instalado.
+17. Si Chrome está instalado, lanzar Chrome mediante Intent o PackageManager.
+18. Si Chrome no está instalado, buscar navegador alternativo disponible.
+19. Esperar a que la app objetivo cargue antes de actuar.
+20. Volver a leer el árbol de accesibilidad después de abrir la app.
+21. Verificar que el paquete activo sea el esperado.
+22. Si aparece un permiso, diálogo, actualización o anuncio, clasificarlo antes de interactuar.
+23. Ignorar anuncios y no tocar contenido patrocinado salvo que sea parte explícita de la tarea.
+24. Si aparece un diálogo requerido para continuar, leer sus opciones disponibles.
+25. Usar acciones por accesibilidad para tocar botones por ID interno, texto o descripción.
+26. Evitar coordenadas si existe un elemento accesible clicable.
+27. Usar coordenadas solo cuando la interfaz sea Canvas, juego, OpenGL o no exponga nodos útiles.
+28. Cuando se necesite escribir en Chrome, localizar la barra de direcciones o campo de búsqueda.
+29. Enfocar el campo editable correcto.
+30. Insertar texto usando APIs de accesibilidad o método de entrada controlado.
+31. Enviar la búsqueda con acción IME, tecla Enter o botón visible.
+32. Esperar la carga de resultados.
+33. Leer títulos, URLs, snippets y botones visibles en la página.
+34. Distinguir resultados orgánicos, anuncios, paneles informativos y formularios.
+35. Si se debe abrir un sitio concreto, seleccionar el resultado más confiable según texto y dominio.
+36. Tocar el enlace usando nodo accesible exacto.
+37. Verificar que la URL o el contenido cargado coincida con el objetivo.
+38. Si la página no carga, reintentar, volver atrás o usar búsqueda alternativa.
+39. Gestionar navegación con acciones Back, Home, Recents o lanzamiento directo de apps.
+40. Mantener una pila de navegación para saber de dónde viene y cómo regresar.
+41. Para abrir otra app, consultar lista de paquetes instalados.
+42. Emparejar el nombre pedido por el usuario con nombre de app, paquete y alias conocidos.
+43. Lanzar la app por paquete exacto.
+44. Observar pantalla tras lanzamiento.
+45. Identificar si la app requiere login, permisos o actualización.
+46. Si requiere login, detenerse si no hay sesión iniciada o si se necesitan credenciales.
+47. No inventar credenciales ni omitir pasos de seguridad.
+48. Para tocar libremente, calcular el elemento objetivo por semántica primero: texto, rol, estado y posición.
+49. Priorizar nodos con acciones click, long-click, scroll, focus o edit.
+50. Si varios elementos coinciden, elegir por cercanía contextual y jerarquía visual.
+51. Usar bounds del nodo para entender ubicación en pantalla.
+52. Evitar tocar elementos destructivos sin consentimiento.
+53. Antes de cada acción, registrar qué se ve, qué se ha hecho y qué se hará.
+54. Ejecutar una sola acción atómica por vez cuando el resultado sea incierto.
+55. Después de cada toque, volver a observar el árbol de pantalla.
+56. Comparar estado anterior y nuevo para confirmar que la acción funcionó.
+57. Si no hubo cambio, reintentar con árbol actualizado.
+58. Si falla varias veces, usar captura visual solo para comprender la interfaz.
+59. Seguir usando nodos accesibles para actuar cuando existan.
+60. Para desplazarse, detectar contenedores con acción scroll.
+61. Desplazar en la dirección necesaria: abajo para ver contenido inferior, arriba para volver.
+62. Verificar después de cada desplazamiento qué nuevo contenido apareció.
+63. Para formularios, identificar etiquetas, campos requeridos y validaciones.
+64. Enfocar cada campo antes de escribir.
+65. Insertar texto exacto solicitado por el usuario.
+66. Comprobar que el texto quedó en el campo correcto.
+67. Corregir errores borrando o reemplazando el contenido si es necesario.
+68. Para seleccionar opciones, leer radios, checkboxes, switches y menús desplegables.
+69. Comprobar estado seleccionado/no seleccionado antes de cambiarlo.
+70. Para manejar menús, abrir menú, leer opciones y seleccionar la opción exacta.
+71. Para manejar archivos, usar selector del sistema y respetar permisos de almacenamiento.
+72. Para cámara o micrófono, solicitar permiso solo cuando sea necesario para la tarea.
+73. Para ubicación, solicitar permiso solo si la tarea lo requiere.
+74. Para notificaciones, solicitar permiso solo si la función depende de avisos.
+75. Para accesibilidad, explicar al usuario que permite leer pantalla y ejecutar acciones.
+76. Para superposición, usarla solo si se necesita mostrar controles flotantes o estado.
+77. Para uso de apps instaladas, usar permiso Usage Stats si se necesita historial o app actual.
+78. Para instalación de apps, no instalar sin consentimiento explícito.
+79. Para SMS, llamadas o correo, pedir consentimiento antes de enviar o llamar.
+80. Para compras, pagos o pedidos, pedir consentimiento inmediatamente antes de confirmar.
+81. Para borrar datos, contactos, archivos o mensajes, pedir consentimiento inmediatamente antes de eliminar.
+82. Para publicar en redes, pedir consentimiento antes de publicar, comentar o enviar.
+83. Para automatizar WhatsApp u otra mensajería, preparar el mensaje pero pedir consentimiento antes de enviarlo.
+84. Para automatizar navegación web, distinguir escribir una búsqueda de enviar formularios sensibles.
+85. Guardar logs técnicos mínimos: acción, app, elemento, resultado y error.
+86. No guardar contenido sensible salvo que el usuario lo autorice.
+87. Cifrar credenciales, tokens y configuraciones locales.
+88. Ejecutar el modelo de decisión localmente o mediante backend seguro según diseño.
+89. Si se usa backend, enviar solo el contexto necesario y anonimizar datos cuando sea posible.
+90. Implementar un motor de razonamiento que convierta objetivos en pasos.
+91. Implementar un planificador que pueda modificar el plan según cambios de pantalla.
+92. Implementar un observador que lea DOM/accesibilidad, capturas y metadatos.
+93. Implementar un ejecutor que haga click, long click, scroll, back, home, launch e input.
+94. Implementar un verificador que confirme si cada paso logró el resultado esperado.
+95. Implementar un gestor de errores para pantallas inesperadas, falta de internet o bloqueo de login.
+96. Implementar límites de seguridad: no actuar fuera del objetivo del usuario.
+97. Implementar límites de tiempo por tarea y por acción.
+98. Implementar cancelación inmediata por parte del usuario.
+99. Implementar modo visible donde el usuario pueda ver cada acción realizada.
+100. Implementar modo asistido con confirmaciones en pasos críticos.
+101. Implementar un resumen final con acciones realizadas y estado de la tarea.
+102. Desde que recibe “abre Chrome”, el agente interpreta que debe lanzar navegador.
+103. Busca el paquete de Chrome: com.android.chrome.
+104. Ejecuta el lanzamiento de Chrome mediante intent.
+105. Espera pantalla estable.
+106. Lee árbol de accesibilidad de Chrome.
+107. Busca barra de direcciones, campo de búsqueda o botón Nueva pestaña.
+108. Si hay una pestaña existente, decide si reutilizarla o abrir nueva según tarea.
+109. Toca la barra de direcciones por nodo accesible.
+110. Escribe la consulta o URL indicada.
+111. Ejecuta Enter/buscar.
+112. Espera resultados o carga del sitio.
+113. Lee el contenido visible.
+114. Selecciona el resultado apropiado si la tarea lo requiere.
+115. Abre el enlace.
+116. Verifica dominio y contenido.
+117. Si necesita iniciar sesión, detecta la pantalla y se detiene o continúa si ya está autenticado.
+118. Si debe completar un formulario, identifica campos, botones y errores.
+119. Llena los campos en orden lógico.
+120. Verifica cada campo antes de continuar.
+121. Antes de enviar formularios sensibles, pide consentimiento.
+122. Si el consentimiento se concede, toca enviar/confirmar.
+123. Si se deniega, cancela y reporta que no se completó.
+124. Para navegar entre apps, usa launcher, intents, recientes o enlaces profundos.
+125. Para regresar a Chrome desde otra app, relanza Chrome o usa recientes.
+126. Para manejar pantalla libre, combina semántica del árbol, bounds y contexto visual.
+127. Para interfaces no accesibles, usa captura de pantalla y visión por computadora.
+128. En interfaces visuales, detecta botones por OCR, iconos y posición.
+129. Usa coordenadas solo como último recurso.
+130. Después de coordenadas, verifica con nueva observación que el resultado fue correcto.
+131. Mantiene memoria temporal de la tarea, no memoria permanente innecesaria.
+132. Reduce ambigüedad eligiendo la acción menos riesgosa.
+133. No continúa si no puede verificar el estado.
+134. Reporta bloqueo si la pantalla requiere información que no tiene.
+135. Maneja errores de red reintentando o notificando fallo.
+136. Maneja pop-ups cerrándolos si son irrelevantes y seguros.
+137. No toca anuncios aunque sean visualmente prominentes.
+138. Mantiene compatibilidad con Android 8+ usando AccessibilityService.
+139. Usa MediaProjection opcional para captura de pantalla si el usuario lo permite.
+140. Usa InputMethodService opcional para escritura más robusta.
+141. Usa NotificationListenerService opcional para leer notificaciones si el usuario lo autoriza.
+142. Usa permisos de ubicación solo para tareas de mapas, clima o cercanía.
+143. Usa permisos de almacenamiento solo para seleccionar o guardar archivos.
+144. Usa cámara/micrófono solo para tareas que lo requieran.
+145. Expone una política clara de privacidad y auditoría.
+146. Permite pausar la automatización en cualquier momento.
+147. Permite revisar el plan antes de ejecutarlo.
+148. Permite repetir tareas frecuentes con plantillas seguras.
+149. Incluye pruebas con apps comunes: Chrome, Ajustes, Maps, Gmail, WhatsApp, Play Store y Archivos.
+150. Incluye pruebas de fallos: sin internet, app no instalada, login requerido, permiso denegado y botón no encontrado.
+151. Valida que cada acción se base en observación real y no en suposiciones.
+152. Versiona los flujos para adaptar cambios de interfaz.
+153. Usa detección de idioma para pantallas en español, inglés u otros idiomas.
+154. Usa normalización de texto para comparar mayúsculas, acentos y variaciones.
+155. Usa ranking de elementos para decidir el mejor botón cuando hay varios parecidos.
+156. Registra capturas solo cuando sea imprescindible para depuración y con permiso.
+157. Borra datos temporales al finalizar la tarea.
+158. Informa qué hizo, dónde se detuvo y qué falta.
+159. Nunca realiza acciones irreversibles sin aprobación explícita.
+160. Finaliza la tarea cuando el verificador confirma el objetivo o cuando hay bloqueo seguro.
+
+Permisos principales necesarios: AccessibilityService para observar y actuar; permiso de superposición opcional para controles flotantes; MediaProjection opcional para capturas; Usage Stats opcional para detectar apps; Internet para modelo/backend; Notification Listener opcional; almacenamiento/cámara/micrófono/ubicación solo según función.
+
+Arquitectura mínima: interfaz de usuario, gestor de permisos, intérprete de intención, planificador, observador de pantalla, ejecutor de acciones, verificador, gestor de consentimiento, logger seguro, política de privacidad, sistema de errores y resumen final.
+
+Flujo final: recibir orden, entender objetivo, revisar permisos, abrir app requerida, observar pantalla, elegir acción segura, ejecutar, verificar, adaptar plan, pedir consentimiento si corresponde, completar tarea y entregar resumen.
